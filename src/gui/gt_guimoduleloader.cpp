@@ -16,7 +16,8 @@
 #include "gt_mdiinterface.h"
 #include "gt_importerinterface.h"
 #include "gt_exporterinterface.h"
-#include "gt_mdilauncher.h"
+#include "gt_guifactory.h"
+#include "gt_collectionregistry.h"
 #include "gt_posttemplatefactory.h"
 #include "gt_importhandler.h"
 #include "gt_exporthandler.h"
@@ -26,6 +27,8 @@
 #include "gt_collectioninterface.h"
 #include "gt_collectionsettings.h"
 #include "gt_application.h"
+#include "gt_dockwidget.h"
+#include "gt_mdiitem.h"
 
 // default ui object includes
 #include "gt_project.h"
@@ -46,8 +49,9 @@
 #include "gt_parameterloop.h"
 #include "gt_loopui.h"
 #include "gt_algorithms.h"
-#include "gt_utilities.h"
 #include "gt_qtutilities.h"
+
+#include <cassert>
 
 GtGuiModuleLoader::GtGuiModuleLoader()
 {
@@ -135,35 +139,139 @@ GtGuiModuleLoader::check(GtModuleInterface* plugin) const
     // contains dynamic linked mdi classes
     if (mdip)
     {
-        if (gtMdiLauncher->containsDuplicates(mdip->mdiItems()))
+        auto isKnownClass = [=](QString clzName) {
+            return GtGuiFactory::instance().isKnownClass(clzName);
+        };
+
+        auto getClassName = [](const QMetaObject& m) {
+            return QString::fromLatin1(m.className());
+        };
+
+        auto guiItemObjs = mdip->mdiItems();
+        QStringList guiItems;
+        guiItems.reserve(guiItemObjs.size());
+        std::transform(guiItemObjs.begin(), guiItemObjs.end(),
+                       std::back_inserter(guiItems), getClassName);
+
+        auto dockWidgetObjs = mdip->dockWidgets();
+        QStringList dockWidgets;
+        dockWidgets.reserve(dockWidgetObjs.size());
+        std::transform(dockWidgetObjs.begin(), dockWidgetObjs.end(),
+                       std::back_inserter(dockWidgets), getClassName);
+
+        std::sort(guiItems.begin(), guiItems.end());
+        std::sort(dockWidgets.begin(), dockWidgets.end());
+
+        // check for internal duplicates (no erase needed)
+        auto duplicate = std::unique(guiItems.begin(), guiItems.end());
+        if (duplicate != guiItems.end())
         {
             gtWarning() << errorString()
-                        << QObject::tr("A mdi item is already defined!");
+                        << QObject::tr(
+                               "The gui item (mdi item) '%1' is listed twice!")
+                               .arg(*duplicate);
             return false;
         }
 
-        if (!gtMdiLauncher->registerMdiWidgets(mdip->mdiItems()))
+        // (no erase needed)
+        duplicate = std::unique(dockWidgets.begin(), dockWidgets.end());
+        if (duplicate != dockWidgets.end())
         {
             gtWarning() << errorString()
-                        << QObject::tr("Not all mdi items are invokable!");
+                        << QObject::tr("The dock widget '%1' is listed twice!")
+                               .arg(*duplicate);
             return false;
         }
 
-        if (gtMdiLauncher->dockWidgetsExist(mdip->dockWidgets()))
+        // check for cross duplicates
+        QStringList intersection;
+        std::set_intersection(guiItems.begin(), guiItems.end(),
+                              dockWidgets.begin(), dockWidgets.end(),
+                              std::back_inserter(intersection));
+        if (!intersection.empty())
         {
             gtWarning() << errorString()
-                        << QObject::tr("A dock widget is already defined!");
+                        << QObject::tr("Some classes are listed as gui item "
+                                       "and as dock widget!")
+                        << intersection;
             return false;
         }
 
-        // TODO: widget invokable check
-        //            if (!gtMdiLauncher->allInvokable(mdip->dockWidgets()))
-        //            {
-        //                return false;
-        //            }
+        // check for inter module duplicates
+        duplicate =
+            std::find_if(guiItems.begin(), guiItems.end(), isKnownClass);
+        if (duplicate != guiItems.end())
+        {
+            gtWarning()
+                << errorString()
+                << QObject::tr(
+                       "The gui item (mdi item) '%1' is already defined!")
+                       .arg(*duplicate);
+            return false;
+        }
 
-        // TODO: ui items duplicate and invokable check
+        duplicate =
+            std::find_if(dockWidgets.begin(), dockWidgets.end(), isKnownClass);
+        if (duplicate != dockWidgets.end())
+        {
+            gtWarning() << errorString()
+                        << QObject::tr(
+                               "The dock widget '%1' is already defined!")
+                               .arg(*duplicate);
+            return false;
+        }
 
+        // check if constructible
+        if (!gt::areDefaultConstructible(guiItemObjs))
+        {
+            gtWarning() << errorString()
+                        << QObject::tr("Not all gui items (mdi items) are "
+                                       "invokable!");
+            return false;
+        }
+
+        if (!gt::areDefaultConstructible(dockWidgetObjs))
+        {
+            gtWarning() << errorString()
+                        << QObject::tr("Not all dock widgets are invokable!");
+            return false;
+        }
+
+        // check if meta objects are compatible
+        if (!gt::areDerivedOf<GtMdiItem>(guiItemObjs))
+        {
+            gtWarning() << errorString()
+                        << QObject::tr("Some gui items (mdi items) are not "
+                                       "derived of `GtMdiItem`!");
+            return false;
+        }
+
+        if (!gt::areDerivedOf<GtDockWidget>(dockWidgetObjs))
+        {
+            gtWarning() << errorString()
+                        << QObject::tr("Some dock widgets are not derived "
+                                       "of `GtDockWidget`!");
+            return false;
+        }
+
+        // UI Items
+        const auto uiItems = mdip->uiItems();
+        if (!gt::areDefaultConstructible(uiItems))
+        {
+            gtWarning() << errorString()
+                        << QObject::tr("Not all Object UIs are invokable!");
+            return false;
+        }
+
+        if (!gt::areDerivedOf<GtObjectUI>(uiItems))
+        {
+            gtWarning() << errorString()
+                        << QObject::tr("Some Object UIs are not derived "
+                                       "of `GtObjectUI`!");
+            return false;
+        }
+
+        // post interface
         if (gtPostTemplateFactory->containsDuplicates(mdip->postItems()))
         {
             gtWarning() << errorString()
@@ -262,6 +370,14 @@ GtGuiModuleLoader::check(GtModuleInterface* plugin) const
                         << QObject::tr("Invalid collection settings!");
             return false;
         }
+
+        if (GtCollectionRegistry::instance().collection(coll->collectionId()))
+        {
+            gtWarning() << errorString()
+                        << QObject::tr("Duplicate collection id: '%1'!")
+                               .arg(coll->collectionId());
+            return false;
+        }
     }
 
     return true;
@@ -281,14 +397,20 @@ GtGuiModuleLoader::insert(GtModuleInterface* plugin)
     // contains dynamic linked mdi classes
     if (mdip && !gtApp->batchMode())
     {
+        bool success = true;
         gtPostTemplateFactory->registerClasses(mdip->postItems(),
                                                plugin->ident());
 
         gtPostTemplateFactory->registerPlots(mdip->postPlots(),
                                              plugin->ident());
 
-        gtMdiLauncher->registerClasses(mdip->mdiItems(), plugin->ident());
-        gtMdiLauncher->registerDockWidgets(mdip->dockWidgets());
+        success &= GtGuiFactory::instance().registerGuiItems(mdip->mdiItems(),
+                                                             plugin->ident());
+        assert(success && "registering gui items failed");
+
+        success &= GtGuiFactory::instance().registerDockWidgets(
+            mdip->dockWidgets(), plugin->ident());
+        assert(success && "registering dock widgets failed");
 
         QMap<const char*, QMetaObject> uis = mdip->uiItems();
 
@@ -332,8 +454,8 @@ GtGuiModuleLoader::insert(GtModuleInterface* plugin)
 
     if (coll)
     {
-        gtMdiLauncher->registerCollection(coll->collectionId(),
-                                          coll);
+        GtCollectionRegistry::instance().registerCollection(
+            coll->collectionId(), coll);
     }
     return true;
 }
