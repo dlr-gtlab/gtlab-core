@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Regression fixes compared to 2.1.0-alpha.2**:
   - Fixed the connection of monitoring properties in the connection editor which was mistakenly allowed - #1668
   - Fixed registration of properties with an empty identifier - #1684
-  
+
 ### Added
  - Added dynamic Object Link properties with automatic owner binding and persistence
    of the target UUID, allowed target classes and subclass policy. - #1699
@@ -51,8 +51,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
      - `GtExportHandler`
      - `GtImportHandler`
      - `GtPostTemplateFactory`. Also `registerPlots`.
+<<<<<<< HEAD
  - Added `GtAbstractObjectFactory::makeObject` function for better memory safety - #605, #221
  - Made `metaObject()` and `unregisterClass()` in `GtAbstractObjectFactory` virtual - #552, #1647
+=======
+- Deprecated `GtMdiLauncher` and its macro `gtMdiLauncher` - #1199
+  - use `GtGuiLauncher` for opending `GtMdiItem`s (now referred to as GUI Items)
+  - `GtGuiFactory` implements `GtMdiLauncer`s factory for GUI items and dock widgets
+  - `GtCollectionRegistry` implements `GtMdiLauncer`s factory for collections
+- Added flags to `GtMdiItem` - #1199
+  - Allowing a GUI item to be reopened with a different data object if the custom ID matches
+  - Binding the lifetime of a GUI item to the data object. If the data object is deleted the GUI item is deleted as well
+>>>>>>> 86f8a23c (transferred changes from qt-ads-integration branch related to cleanup of mdilauncher)
 
 ## [2.1.0-alpha.2] - 2026-11-09
 

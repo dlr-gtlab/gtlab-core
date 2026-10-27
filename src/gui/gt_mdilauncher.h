@@ -12,6 +12,7 @@
 #define GTMDILAUNCHER_H
 
 #include "gt_gui_exports.h"
+#include "gt_globals.h"
 
 #include "gt_abstractobjectfactory.h"
 
@@ -27,15 +28,15 @@ class GtMdiItem;
 class GtCollectionInterface;
 class GtAbstractCollectionSettings;
 class GtQmlAction;
+class GtGuiLayoutAdapter;
 
 /**
  * @brief The GtMdiLauncher class
  */
 class GT_GUI_EXPORT GtMdiLauncher : public QObject,
-        public GtAbstractObjectFactory
+                                    protected GtAbstractObjectFactory
 {
     friend class GtGuiModuleLoader;
-    friend class GtMainWin;
 
     Q_OBJECT
 
@@ -50,15 +51,18 @@ public:
      * @brief setMdiArea
      * @param area
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `GtGuiLauncher::setAdapter` instead "
+                             "(no longer public API)")
     void setMdiArea(QTabWidget* area);
 
     /**
      * @brief Checks if all mdiItems are invokable and registers their
      * initial name
-     *
      * @param mdiItems
      * @return true on success
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "No replacement. No longer registers names.")
     bool registerMdiWidgets(const QList<QMetaObject>& mdiItems);
 
     /**
@@ -67,12 +71,14 @@ public:
      *
      * @return The name. Returns the class name, if the menu name is not known
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::openWithMenuName`")
     QString mdiOpenWithName(const QString& classname) const;
 
     /**
      * @brief dockWidgetIds
      * @return
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::knownDockWidgets`")
     QStringList dockWidgetIds();
 
     /**
@@ -80,12 +86,14 @@ public:
      * @param dock widget identification string
      * @return dock widget meta object
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::dockWidget`")
     QMetaObject dockWidget(const QString& id);
 
     /**
      * @brief collectionIds
      * @return
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtCollectionRegistry::collectionIds`")
     QStringList collectionIds();
 
     /**
@@ -93,6 +101,7 @@ public:
      * @param id
      * @return
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtCollectionRegistry::collectionIcon`")
     QIcon collectionIcon(const QString& id);
 
     /**
@@ -100,6 +109,8 @@ public:
      * @param id
      * @return
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `GtCollectionRegistry::collectionStructure`")
     QMap<QString, QMetaType::Type> collectionStructure(const QString& id);
 
     /**
@@ -107,24 +118,37 @@ public:
      * @param id
      * @return
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtCollectionRegistry::collection`")
     GtCollectionInterface* collection(const QString& id);
 
     /**
      * @brief Calls print routine of current mdi window.
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::printCurrentWindow`")
     void printCurrentWindow();
 
     /**
      * @brief print
      * @param subWindow
      */
-    void print(QWidget *subWindow);
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::print`")
+    void print(QWidget* widget);
 
     /**
-     * @brief Returns true in mdi item for given subwindow is printable.
-     * @param subWindow
+     * @brief Returns true if current gui item is printable.
+     * @return Is printable
      */
-    bool isPrintable(QWidget* subWindow) const;
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `GtGuiLauncher::isCurrentWindowPrintable`")
+    bool isCurrentWindowPrintable() const;
+
+    /**
+     * @brief Returns true if mdi item for given subwindow is printable.
+     * @param subWindow
+     * @return Is printable
+     */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::isPrintable`")
+    bool isPrintable(QWidget* widget) const;
 
     /**
      * @brief Returns the toolbar actions of the currently opened MDI window,
@@ -134,14 +158,91 @@ public:
      *
      * @return The list of actions
      */
-    std::vector<GtQmlAction*> toolbarActions(QWidget* subWindow) const;
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::toolbarActions`")
+    std::vector<GtQmlAction*> toolbarActions(QWidget* widget) const;
 
     /**
      * @brief registerDockWidget
      * @param metaObj - meta object of dockwidget to add
      * @return true in case of success, else false
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `GtGuiFactory::registerDockWidget` "
+                             "(no longer public API)")
     bool registerDockWidget(QMetaObject metaObj);
+
+    /**
+     * @brief Closes all active MDI items.
+     */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::closeAll`")
+    void closeAll();
+
+    /** DEPRECATED API **/
+
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::makeGuiItem`")
+    GtObject* newObject(const QString& className,
+                        GtObject* parent = nullptr) override;
+
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `GtGuiFactory::guiItem()"
+                             "->superClass()->className()`")
+    QString superClassName(const QString& className) const override;
+
+    GT_DEPRECATED_REMOVED_IN(
+        2, 2,
+        "use `gt::classHierarchy(*GtGuiFactory::guiItem())` "
+        "(include `gt_qtutilities.h`)")
+    QStringList classHierarchy(const QString& className) override;
+
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::isKnownGuiItem`")
+    bool knownClass(const QString& className) const override;
+
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::knownGuiItems`")
+    QStringList knownClasses() const override;
+
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `GtGuiFactory::registerGuiItem` "
+                             "(no longer public API)")
+    bool registerClass(QMetaObject metaObj,
+                       const QString& moduleIdent) override;
+
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `GtGuiFactory::unregisterGuiItem` "
+                             "(no longer public API)")
+#if GT_VERSION >= GT_VERSION_CHECK(2, 1, 0)
+    bool unregisterClass(const QMetaObject& metaObj) override;
+#else
+    bool unregisterClass(const QMetaObject& metaObj);
+#endif
+
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `GtGuiFactory::registerGuiItems` "
+                             "(no longer public API)")
+    bool registerClasses(const QList<QMetaObject>& metaData,
+                         const QString& moduleIdent) override;
+
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::moduleId`")
+    QString moduleId(const QString& className) const override;
+
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::isKnownGuiItem`")
+    bool containsDuplicates(const QList<QMetaObject>& metaData) const override;
+
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `gt::isDefaultConstructible` "
+                             "(gt_qtutilities.h)")
+    bool invokable(const QMetaObject& metaObj) const override;
+
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `gt::areDefaultConstructible` "
+                             "(gt_qtutilities.h)")
+    bool allInvokable(const QList<QMetaObject>& metaData);
+
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::guiItem`")
+#if GT_VERSION >= GT_VERSION_CHECK(2, 1, 0)
+    const QMetaObject* metaObject(const QString& clzName) const override;
+#else
+    const QMetaObject* metaObject(const QString& clzName) const;
+#endif
 
 protected:
     /**
@@ -149,6 +250,7 @@ protected:
      * @param metaData
      * @return
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::isKnownDockWidget`")
     bool dockWidgetsExist(const QList<QMetaObject>& metaData);
 
     /**
@@ -156,6 +258,9 @@ protected:
      * @param metaData
      * @return
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `GtGuiFactory::registerDockWidgets` "
+                             "(no longer public API)")
     bool registerDockWidgets(const QList<QMetaObject>& metaData);
 
     /**
@@ -164,6 +269,9 @@ protected:
      * @param meta
      * @return
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `GtCollectionRegistry::registerCollection` "
+                             "(no longer public API)")
     bool registerCollection(const QString& str, GtCollectionInterface* coll);
 
 public slots:
@@ -174,6 +282,7 @@ public slots:
      * @param customId
      * @return
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::open`")
     GtMdiItem* open(const QString& id,
                     GtObject* data = nullptr,
                     const QString& customId = QString());
@@ -184,16 +293,8 @@ public slots:
      * @param customId
      * @return
      */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::open`")
     GtMdiItem* open(const QString& id, const QString& customId);
-
-    /**
-     * @brief changeTabTitle
-     * This slot changes the title of the current selected mdi item
-     * or if it is called by a connection it renames the mdi item
-     * which was the sender of the signal
-     * @param newTitle -  new title
-     */
-    void changeTabTitle(QString const& newTitle);
 
 private:
     /**
@@ -205,47 +306,6 @@ private:
 
     struct Impl;
     std::unique_ptr<Impl> pimpl;
-
-    /**
-     * @brief generateMdiItemId
-     * @param data
-     * @return
-     */
-    QString generateMdiItemId(GtMdiItem* mdiItem);
-
-    /**
-     * @brief mdiItemAllowed
-     * @param mdiItem
-     * @param data
-     * @return
-     */
-    bool mdiItemAllowed(GtMdiItem* mdiItem);
-
-    /**
-     * @brief openItemIds
-     * @return
-     */
-    QStringList openItemIds();
-
-    /**
-     * @brief setFocus
-     * @param mdiId
-     */
-    void setFocus(const QString& mdiId);
-
-    /**
-     * @brief Closes all active MDI items.
-     */
-    void close();
-
-private slots:
-    /**
-     * @brief onSubWindowClose
-     * @param obj
-     */
-    void onSubWindowClose(const QObject* obj);
-
-    void onCloseTabRequest(int i);
 };
 
 #endif // GTMDILAUNCHER_H

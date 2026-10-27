@@ -14,7 +14,7 @@
 #include "gt_collectionsinstallpath.h"
 #include "gt_logging.h"
 #include "gt_collectionnetworkitem.h"
-#include "gt_mdilauncher.h"
+#include "gt_collectionregistry.h"
 #include "gt_collectioninterface.h"
 #include "gt_collectionreply.h"
 #include "gt_collectionhelper.h"
@@ -36,7 +36,7 @@
 GtCollectionLoader::GtCollectionLoader(const QString& collectionId,
                                        QObject* parent) : QObject(parent)
 {
-    m_collection = gtMdiLauncher->collection(collectionId);
+    m_collection = GtCollectionRegistry::instance().collection(collectionId);
 }
 
 QList<GtCollectionItem>

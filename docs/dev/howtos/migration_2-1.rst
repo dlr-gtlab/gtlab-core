@@ -258,6 +258,133 @@ during 2.1 and are scheduled for removal in GTlab 2.2:
      - 2.1.0
      - Use ``GtObjectMemento::restore_unique<T>()`` instead. It returns a ``std::unique_ptr``, so restored objects cannot leak anymore.
 
+GtMdiLauncher
+^^^^^^^^^^^^^
+
+The ``GtMdiLauncher`` received a major refactoring and will be removed in a future release. The classes replacing ``GtMdiLauncher`` are (1) ``GtGuiLauncher`` (``gt_guilauncher.h``) for opening and triggering the printing of GUI Items (formally known as MDI Items), (2) ``GtGuiFactory`` (``gt_guifactory.h``) for registering and instantiating GUI Items and Dockwidgets internally, and (3) ``GtCollectionRegistry`` (``gt_collectionregistry.h``) for accessing information about the collection interfaces.
+
+.. important::
+
+  The macro ``gtMdiLauncher`` has no replacement. Access the instance of the replacement singletons using the static ``instance()`` method:
+    - ``GtGuiLauncher::instance()``
+    - ``GtGuiFactory::instance()``
+    - ``GtCollectionRegistry::instance()``
+
+The following methods should be used instead:
+
+.. rst-class:: compact-table
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 10 50
+
+   * - **API**
+     - **Since**
+     - **Replacement**
+   * - ``GtMdiLauncher::open(...)``
+     - 2.1.0
+     - Use ``GtGuiLauncher::open(...)``
+   * - ``GtMdiLauncher::printCurrentWindow()``
+     - 2.1.0
+     - Use ``GtGuiLauncher::printCurrentWindow()``
+   * - ``GtMdiLauncher::print(QWidget*)``
+     - 2.1.0
+     - Use ``GtGuiLauncher::print(QWidget*)``
+   * - ``GtMdiLauncher::isCurrentWindowPrintable()``
+     - 2.1.0
+     - Use ``GtGuiLauncher::isCurrentWindowPrintable()``
+   * - ``GtMdiLauncher::isPrintable(QWidget*)``
+     - 2.1.0
+     - Use ``GtGuiLauncher::isPrintable(QWidget*)``
+   * - ``GtMdiLauncher::toolbarActions(QWidget*)``
+     - 2.1.0
+     - Use ``GtGuiLauncher::toolbarActions(QWidget*)``
+   * - ``GtMdiLauncher::closeAll()``
+     - 2.1.0
+     - Use ``GtGuiLauncher::closeAll()``
+   * - ``GtMdiLauncher::mdiOpenWithName(const QString&)``
+     - 2.1.0
+     - Use ``GtGuiFactory::openWithMenuName(const QString&)``
+   * - ``GtMdiLauncher::dockWidgetIds()``
+     - 2.1.0
+     - Use ``GtGuiFactory::knownDockWidgets()``
+   * - ``GtMdiLauncher::dockWidget(const QString&)``
+     - 2.1.0
+     - Use ``GtGuiFactory::dockWidget(const QString&)``. Remember to check for null pointers.
+   * - ``GtMdiLauncher::newObject(const QString&, GtObject*)``
+     - 2.1.0
+     - Use ``GtGuiFactory::makeGuiItem(const QString&)``. Lifetime managed by smart pointer. No parent set.
+   * - ``GtMdiLauncher::superClassName(const QString&)``
+     - 2.1.0
+     - Use ``GtGuiFactory::guiItem(const QString&)->superClass()->className()``. Remember to check for null pointers.
+   * - ``GtMdiLauncher::classHierarchy(const QString&)``
+     - 2.1.0
+     - Use ``gt::classHierarchy(*GtGuiFactory::guiItem())`` (include ``gt_qtutilities.h``). Remember to check for null pointers.
+   * - ``GtMdiLauncher::knownClass(const QString&)``
+     - 2.1.0
+     - Use ``GtGuiFactory::isKnownGuiItem(const QString&)``
+   * - ``GtMdiLauncher::knownClasses()``
+     - 2.1.0
+     - Use ``GtGuiFactory::knownGuiItems()``
+   * - ``GtMdiLauncher::containsDuplicates(const QList<QMetaObject>&)``
+     - 2.1.0
+     - Use ``GtGuiFactory::isKnownGuiItem(const QString&)`` for each meta object. Check for duplicates within the list manually.
+   * - ``GtMdiLauncher::invokable(const QMetaObject&)``
+     - 2.1.0
+     - Use ``gt::isDefaultConstructible(const QMetaObject&)`` (``gt_qtutilities.h``)
+   * - ``GtMdiLauncher::allInvokable(const QList<QMetaObject>&)``
+     - 2.1.0
+     - Use ``gt::areDefaultConstructible(const List&)`` (``gt_qtutilities.h``)
+   * - ``GtMdiLauncher::metaObject(const QString&)``
+     - 2.1.0
+     - Use ``GtGuiFactory::guiItem(const QString&)``
+   * - ``GtMdiLauncher::moduleId(const QString&)``
+     - 2.1.0
+     - Use ``GtGuiFactory::moduleId(const QString&)``
+   * - ``GtMdiLauncher::collectionIds()``
+     - 2.1.0
+     - Use ``GtCollectionRegistry::collectionIds()``
+   * - ``GtMdiLauncher::collectionIcon(const QString&)``
+     - 2.1.0
+     - Use ``GtCollectionRegistry::collectionIcon(const QString&)``
+   * - ``GtMdiLauncher::collectionStructure(const QString&)``
+     - 2.1.0
+     - Use ``GtCollectionRegistry::collectionStructure(const QString&)``
+   * - ``GtMdiLauncher::collection(const QString&)``
+     - 2.1.0
+     - Use ``GtCollectionRegistry::collection(const QString&)``
+   * - ``GtMdiLauncher::registerDockWidget(QMetaObject)``
+     - 2.1.0
+     - Use the public module API: ``GtMdiInterface::dockWidgets()``
+   * - ``GtMdiLauncher::registerClass(QMetaObject)``
+     - 2.1.0
+     - Use the public module API: ``GtMdiInterface::mdiItems()``
+   * - ``GtMdiLauncher::registerClasses(const QList<QMetaObject>&)``
+     - 2.1.0
+     - Use the public module API: ``GtMdiInterface::mdiItems()``
+
+The following methods of ``GtMdiLauncher`` are no longer accessible to modules and are intended to be called by GTlab internally only:
+
+.. rst-class:: compact-table
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 10 50
+
+   * - **API**
+     - **Since**
+     - **Internal Replacement**
+   * - ``GtMdiLauncher::setMdiArea(QTabWidget*)``
+     - 2.1.0
+     - ``GtGuiLauncher::setAdapter(std::unique_ptr<GtGuiLayoutAdapter>)``
+   * - ``GtMdiLauncher::unregisterClass(const QMetaObject&)``
+     - 2.1.0
+     - ``GtGuiFactory::unregisterGuiItem(const QString&)``
+   * - ``GtMdiLauncher::registerMdiWidgets(const QList<QMetaObject>&)``
+     - 2.1.0
+     - No replacement.
+
+
 Graphics API
 ^^^^^^^^^^^^
 
