@@ -130,6 +130,7 @@ set(headers
 
 set(hdr_private
   internal/gt_coreapplication_p.h
+  internal/gt_scopedconnectiondeferral.h
   internal/gt_moduleupgrader.h
   internal/gt_modulemetadata.h
   internal/gt_commandlinefunctionhandler.h
@@ -276,6 +277,7 @@ else(BUILD_SHARED_LIBS)
 endif(BUILD_SHARED_LIBS)
 
 target_include_directories(GTlabCore
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/internal
     PUBLIC
     # includes during local build
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>

@@ -9,6 +9,7 @@
 #include "gt_coredatamodel.h"
 #include "gt_objectuuidmap.h"
 #include "gt_relativeobjectlinkproperty.h"
+#include "gt_scopedconnectiondeferral.h"
 #include "gt_taskgroup.h"
 #include "gt_taskanalysis.h"
 
@@ -32,14 +33,11 @@ deepCopyTask(GtTask* taskOrig)
         return {};
     }
 
-    //TODO: copy will fire a gtError: "Property connection could not be established!   Source object not found! "
-    //During restoring from memento, GtTask::onObjectDataMerged() will trigger makeConnection() of each property connection
-    //This error needs to be suppressed, PR #1654 makes a suggestion for that
-    gtError() << "TODO: The possible following error(s) 'Property connection "
-                 "could not be established!   Source object not found!' are "
-                 "misleading and need suppression.";
-    std::unique_ptr<GtObject> objectCopy{taskOrig->copy(uuidMap)};
-    gtError() << "<<< END TODO misleading error(s)";
+    std::unique_ptr<GtObject> objectCopy;
+    {
+        gt::detail::ScopedConnectionDeferral deferConnections;
+        objectCopy.reset(taskOrig->copy(uuidMap));
+    }
 
     if (!qobject_cast<GtTask*>(objectCopy.get()))
     {
@@ -97,10 +95,13 @@ transferPropertyConnectionsViaMapping(GtTask& taskOrig, GtTask& taskCopy,
     auto analyzedCons = analyzedConsOptional.value();
 
     // copy only the internal connections
-    foreach (auto c, analyzedCons.internal)
     {
-        auto newCon = c->copy();
-        taskCopy.appendChild(newCon);
+        gt::detail::ScopedConnectionDeferral deferConnections;
+        foreach (auto c, analyzedCons.internal)
+        {
+            auto newCon = c->copy();
+            taskCopy.appendChild(newCon);
+        }
     }
 
     // transfer the UUID mapping of connections
@@ -109,6 +110,11 @@ transferPropertyConnectionsViaMapping(GtTask& taskOrig, GtTask& taskCopy,
     bool transferAllOk = true;
     for (auto con : qAsConst(allCons))
     {
+        gtDebug().verbose()
+            << "Connection: " + con->objectName() + "\n      |-> " +
+                   con->sourceUuid() + "(" + con->sourceProp() + ")" + " -> " +
+                   con->targetUuid() + "(" + con->targetProp() + ")";
+
         auto origSrcUuid = con->sourceUuid();
         auto origTargetUuid = con->targetUuid();
 
