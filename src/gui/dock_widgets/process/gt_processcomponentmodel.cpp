@@ -22,7 +22,7 @@
 #include "gt_processfactory.h"
 #include "gt_task.h"
 #include "gt_taskfactory.h"
-#include "gt_propertyconnectionfunctions.h"
+#include "gt_taskanalysis.h"
 #include "gt_propertyconnection.h"
 #include "gt_processcomponentmodel.h"
 #include "gt_icons.h"
@@ -535,17 +535,30 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
     GtTask* newHighestParent = nullptr;
     GtTask* highestParent = nullptr;
 
+    gt::process::PropertyConnectionAnalysis allCons;
+
     if (GtProcessComponent* pComp = qobject_cast<GtProcessComponent*>
                                     (droppedObject))
     {
-        internalCons = detail::internalPropertyConnections(pComp);
-        lostCons = detail::lostPropertyConnections(pComp);
+        if (auto allConsRet =
+                gt::process::analyzePropertyConnections(*pComp))
+        {
+            allCons = allConsRet.value();
+            for (auto* connection : allCons.internal)
+            {
+                internalCons.append(const_cast<GtPropertyConnection*>(connection));
+            }
+            for (auto* connection : allCons.obsolete + allCons.stale)
+            {
+                lostCons.append(const_cast<GtPropertyConnection*>(connection));
+            }
+        }
     }
 
     if (GtProcessComponent* pComp = qobject_cast<GtProcessComponent*>
                                     (destinationObject))
     {
-        newHighestParent = detail::highestParentTask(pComp);
+        newHighestParent = gt::process::findRootTask(*pComp);
     }
     else if (qobject_cast<GtTaskGroup*>(destinationObject))
     {
@@ -560,7 +573,7 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
     if (GtProcessComponent* pComp = qobject_cast<GtProcessComponent*>
                                     (droppedObject))
     {
-        highestParent = detail::highestParentTask(pComp);
+        highestParent = gt::process::findRootTask(*pComp);
     }
 
     if (!highestParent)
@@ -605,7 +618,7 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
         toDelete.append(propCon);
     }
 
-    detail::setOffLostConnectionWarnings(lostCons, highestParent);
+    gt::process::warnAboutLostPropertyConnections(*highestParent, allCons);
 
     if (row >= 0)
     {
