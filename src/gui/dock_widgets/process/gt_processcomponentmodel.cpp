@@ -13,6 +13,7 @@
 #include <QMimeData>
 #include <QFont>
 
+#include "gt_movepropertyconnectionstonewroot.h"
 #include "gt_objectlinkproperty.h"
 #include "gt_extendedcalculatordata.h"
 #include "gt_extendedtaskdata.h"
@@ -530,30 +531,8 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
         return false;
     }
 
-    QList<GtPropertyConnection*> internalCons;
-    QList<GtPropertyConnection*> lostCons;
     GtTask* newHighestParent = nullptr;
-    GtTask* highestParent = nullptr;
-
-    gt::process::PropertyConnectionAnalysis allCons;
-
-    if (GtProcessComponent* pComp = qobject_cast<GtProcessComponent*>
-                                    (droppedObject))
-    {
-        if (auto allConsRet =
-                gt::process::analyzePropertyConnections(*pComp))
-        {
-            allCons = allConsRet.value();
-            for (auto* connection : allCons.internal)
-            {
-                internalCons.append(const_cast<GtPropertyConnection*>(connection));
-            }
-            for (auto* connection : allCons.obsolete + allCons.stale)
-            {
-                lostCons.append(const_cast<GtPropertyConnection*>(connection));
-            }
-        }
-    }
+    const GtTask* highestParent = nullptr;
 
     if (GtProcessComponent* pComp = qobject_cast<GtProcessComponent*>
                                     (destinationObject))
@@ -610,15 +589,17 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
         return false;
     }
 
+    auto pCompMoved = qobject_cast<GtProcessComponent*>(droppedObject);
 
-    QList<GtObject*> toDelete;
-
-    foreach (GtPropertyConnection* propCon, lostCons)
+    std::optional<gt::process::PropertyConnectionMovePlan> movePlanReturn;
+    if (pCompMoved && newHighestParent && highestParent != newHighestParent)
     {
-        toDelete.append(propCon);
+        gt::process::printWarningForLostPropertyConnectionsWhenMovingToNewRoot(
+            *pCompMoved, true);
+        movePlanReturn = gt::process::prepareMovePropertyConnectionToNewRoot(
+            *pCompMoved, *highestParent, *newHighestParent);
     }
 
-    gt::process::warnAboutLostPropertyConnections(*highestParent, allCons);
 
     if (row >= 0)
     {
@@ -651,12 +632,20 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
         }
     }
 
-    foreach (GtPropertyConnection* propCon, internalCons)
+    if (movePlanReturn.has_value())
     {
-        newHighestParent->appendChild(propCon);
-    }
+        auto plan = movePlanReturn.value();
 
-    gtDataModel->deleteFromModel(toDelete);
+        foreach (auto propCon, plan.toMove)
+        {
+            gtDataModel->appendChild(propCon, newHighestParent);
+        }
+
+        foreach (auto propCon, plan.toDelete)
+        {
+            gtDataModel->deleteFromModel(propCon);
+        }
+    }
 
     endMoveRows();
 
