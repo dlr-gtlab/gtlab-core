@@ -21,6 +21,21 @@
 
 #include "gt_taskoverviewmodel.h"
 
+namespace
+{
+class TaskChoiceItem : public GtAbstractProcessItem
+{
+public:
+    explicit TaskChoiceItem(const gt::gui::ProcessTaskChoice& choice) :
+        create(choice.create)
+    {
+        setObjectName(choice.name);
+    }
+
+    std::function<void()> create;
+};
+}
+
 GtTaskOverviewModel::GtTaskOverviewModel(QObject* parent) :
     GtProcessOverviewModel(parent)
 {
@@ -55,10 +70,38 @@ GtTaskOverviewModel::setUpModel()
     }
 }
 
+void
+GtTaskOverviewModel::addTaskChoices(const QList<gt::gui::ProcessTaskChoices>& choices)
+{
+    if (choices.isEmpty()) return;
+
+    beginResetModel();
+    for (const auto& group : choices)
+    {
+        if (group.choices.isEmpty()) continue;
+
+        auto* category = categoryItem(group.category.isEmpty() ? group.title : group.category);
+        for (const auto& choice : group.choices)
+        {
+            category->addItem(new TaskChoiceItem(choice));
+        }
+    }
+    endResetModel();
+}
+
+std::function<void()>
+GtTaskOverviewModel::taskChoice(const QModelIndex& index) const
+{
+    const auto* item = dynamic_cast<const TaskChoiceItem*>(itemFromIndex(index));
+    return item ? item->create : std::function<void()>{};
+}
+
 QString
 GtTaskOverviewModel::id(GtAbstractProcessItem* item) const
 {
     if (!item) return {};
+
+    if (dynamic_cast<TaskChoiceItem*>(item)) return item->objectName();
 
     GtProcessTaskItem* taskItem = qobject_cast<GtProcessTaskItem*>(item);
 
@@ -96,6 +139,8 @@ QIcon
 GtTaskOverviewModel::icon(GtAbstractProcessItem* item) const
 {
     if (!item) return {};
+
+    if (dynamic_cast<TaskChoiceItem*>(item)) return gt::gui::icon::fileDoc();
 
     GtProcessTaskItem* taskItem = qobject_cast<GtProcessTaskItem*>(item);
 
@@ -147,6 +192,14 @@ gt::ProcessInformation
 GtTaskOverviewModel::processElementInformation(GtAbstractProcessItem* item) const
 {
     if (!item) return {};
+
+    if (dynamic_cast<TaskChoiceItem*>(item))
+    {
+        gt::ProcessInformation info;
+        info.id = item->objectName();
+        if (const auto* category = item->parentObject()) info.category = category->objectName();
+        return info;
+    }
 
     auto* taskItem = qobject_cast<GtProcessTaskItem*>(item);
 

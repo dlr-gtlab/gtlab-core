@@ -21,6 +21,7 @@
 #include "gt_customprocesswizard.h"
 #include "gt_propertytreeview.h"
 #include "gt_processfactory.h"
+#include "gt_processdockextensions.h"
 #include "gt_objectmemento.h"
 #include "gt_calculator.h"
 #include "gt_extendedtaskdata.h"
@@ -192,6 +193,22 @@ GtProject*
 GtProcessWizard::scope()
 {
     return m_scope;
+}
+
+void
+GtProcessWizard::addTaskChoices(const QList<gt::gui::ProcessTaskChoices>& choices)
+{
+    if (auto* overview = qobject_cast<GtTaskOverviewPage*>(page(startTaskPage)))
+    {
+        overview->addTaskChoices(choices);
+    }
+}
+
+std::function<void()>
+GtProcessWizard::selectedTaskChoice() const
+{
+    const auto* overview = qobject_cast<GtTaskOverviewPage*>(page(startTaskPage));
+    return overview ? overview->selectedTaskChoice() : std::function<void()>{};
 }
 
 void

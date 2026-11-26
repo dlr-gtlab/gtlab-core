@@ -209,14 +209,6 @@ GtPropertyTreeView::setObject(GtObject* obj,
 }
 
 void
-GtPropertyTreeView::setProperty(GtObject* obj, GtAbstractProperty* property)
-{
-    m_model->setProperty(obj, property);
-    expandAll();
-    resizeColumns();
-}
-
-void
 GtPropertyTreeView::setProperties(GtObject* obj, const QList<GtPropertySelection>& selection)
 {
     m_model->setProperties(obj, selection);

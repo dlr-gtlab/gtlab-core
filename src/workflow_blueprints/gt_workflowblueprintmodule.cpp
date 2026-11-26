@@ -85,7 +85,7 @@ public:
             [this](GtTaskGroup& group) {
                 return m_page ? m_page->taskChoices(group)
                               : QList<gt::gui::ProcessTaskChoice>{};
-            });
+            }, tr("Blueprints"));
     }
 
 private:

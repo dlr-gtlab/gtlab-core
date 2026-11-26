@@ -194,10 +194,13 @@ gt::blueprints::readInputs(const QJsonArray& data)
 QByteArray
 gt::blueprints::writeDefinition(const Definition& definition)
 {
-    return QJsonDocument(QJsonObject{
+    QJsonObject object{
         {"format", 1}, {"id", definition.id}, {"revision", definition.revision},
         {"name", definition.name}, {"task", QString::fromUtf8(definition.task)},
-        {"inputs", writeInputs(definition.inputs)}}).toJson();
+        {"inputs", writeInputs(definition.inputs)}};
+    if (!definition.category.isEmpty()) object.insert("category", definition.category);
+    if (!definition.description.isEmpty()) object.insert("description", definition.description);
+    return QJsonDocument(object).toJson();
 }
 
 std::optional<Definition>
@@ -207,7 +210,8 @@ gt::blueprints::readDefinition(const QByteArray& data, QString& error)
     auto inputs = readInputs(root["inputs"].toArray());
     Definition definition{root["id"].toString(), root["revision"].toString(),
                           root["name"].toString(), root["task"].toString().toUtf8(),
-                          inputs.value_or(QList<Input>{})};
+                          inputs.value_or(QList<Input>{}),
+                          root["category"].toString(), root["description"].toString()};
     if (root["format"].toInt() != 1 || !isId(definition.id) ||
         !isId(definition.revision) || definition.name.trimmed().isEmpty() ||
         !root["inputs"].isArray() || !inputs ||

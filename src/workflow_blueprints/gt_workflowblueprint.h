@@ -38,6 +38,8 @@ struct Definition
     QString name;
     QByteArray task;
     QList<Input> inputs;
+    QString category;
+    QString description;
 };
 
 QString newId();

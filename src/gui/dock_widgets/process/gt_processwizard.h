@@ -16,10 +16,17 @@
 #include <QPointer>
 #include "gt_wizard.h"
 
+#include <functional>
+
 class GtAbstractProcessProvider;
 class GtCalculatorProvider;
 class GtTaskProvider;
 class GtProject;
+
+namespace gt::gui
+{
+struct ProcessTaskChoices;
+}
 
 /**
  * @brief The GtProcessWizard class
@@ -63,6 +70,12 @@ public:
      * @return
      */
     GtProject* scope();
+
+    /** Adds contributed task choices to the Select Task page. */
+    void addTaskChoices(const QList<gt::gui::ProcessTaskChoices>& choices);
+
+    /** Returns the chosen contribution, if the selection is a contributed task. */
+    std::function<void()> selectedTaskChoice() const;
 
     /**
      * @brief setEnableExecutionSettings

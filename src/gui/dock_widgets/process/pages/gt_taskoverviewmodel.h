@@ -13,6 +13,7 @@
 #define GT_TASKOVERVIEWMODEL_H
 
 #include "gt_processoverviewmodel.h"
+#include "gt_processdockextensions.h"
 
 /**
  * @brief The GtTaskOverviewModel class
@@ -32,6 +33,9 @@ public:
      * @brief Virtual function to implement specific model setup.
      */
     void setUpModel() override;
+
+    void addTaskChoices(const QList<gt::gui::ProcessTaskChoices>& choices);
+    std::function<void()> taskChoice(const QModelIndex& index) const;
 
 protected:
     /**

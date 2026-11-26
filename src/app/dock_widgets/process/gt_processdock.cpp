@@ -21,6 +21,7 @@
 #include <QLineEdit>
 #include <QInputDialog>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QSet>
 #include <QPointer>
 
@@ -90,24 +91,13 @@ useExtendedProcessExecutor()
     return gtApp->devMode() && gtApp->settings()->useExtendedProcessExecutor();
 }
 
-template <typename Callback>
-void addTaskChoices(QMenu& menu, const ProcessTaskChoices& group, Callback select)
-{
-    for (const auto& choice : group.choices)
-    {
-        auto* action = menu.addAction(choice.name);
-        QObject::connect(action, &QAction::triggered, &menu,
-                         [select, create = choice.create] { select(create); });
-    }
-}
-
 } // namespace
 
 class GtProcessDock::Impl
 {
 public:
     QComboBox* taskGroupSelection{nullptr};
-    QComboBox* pageSelection{nullptr};
+    QTabBar* pageSelection{nullptr};
     QStackedWidget* pageStack{nullptr};
     bool pagesInitialized{false};
     QPushButton* runButton{nullptr};
@@ -245,11 +235,14 @@ GtProcessDock::GtProcessDock() :
 
     processPage->setLayout(layout);
 
-    m_impl->pageSelection = new QComboBox(widget);
+    m_impl->pageSelection = new QTabBar(widget);
     m_impl->pageSelection->setObjectName(
         QStringLiteral("processDockPageSelection"));
-    m_impl->pageSelection->addItem(tr("Processes"),
-                                   QStringLiteral("processes"));
+    m_impl->pageSelection->setExpanding(false);
+    m_impl->pageSelection->setUsesScrollButtons(true);
+    m_impl->pageSelection->setTabData(
+        m_impl->pageSelection->addTab(gt::gui::icon::process(), tr("Processes")),
+        QStringLiteral("processes"));
     m_impl->pageSelection->hide();
 
     m_impl->pageStack = new QStackedWidget(widget);
@@ -793,33 +786,17 @@ GtProcessDock::addTaskToParent(GtObject* parentObj)
     GtTaskProvider provider;
     GtProcessWizard wizard(project.data(), &provider, this);
     wizard.resize(560, 500);
+    wizard.addTaskChoices(gt::gui::processTaskChoices(m_impl->taskGroup));
 
-    std::function<void()> selectedTaskChoice;
-    if (auto* page = wizard.page(GtProcessWizard::startTaskPage))
+    if (!wizard.exec() || guardedParent.isNull() || !project ||
+        project != gtApp->currentProject())
     {
-        for (const auto& group : gt::gui::processTaskChoices(m_impl->taskGroup))
-        {
-            auto* button = new QPushButton(group.title, page);
-            auto* choices = new QMenu(button);
-            addTaskChoices(*choices, group, [&](const std::function<void()>& create) {
-                selectedTaskChoice = create;
-                wizard.reject();
-            });
-            button->setMenu(choices);
-            page->layout()->addWidget(button);
-        }
-    }
-
-    const auto result = wizard.exec();
-    if (selectedTaskChoice)
-    {
-        selectedTaskChoice();
         return;
     }
 
-    if (!result || guardedParent.isNull() || !project ||
-        project != gtApp->currentProject())
+    if (const auto create = wizard.selectedTaskChoice())
     {
+        create();
         return;
     }
 
@@ -1255,9 +1232,11 @@ GtProcessDock::makeAddMenu(QMenu& menu, GtObject* selectedComponent)
     for (const auto& group : choices)
     {
         auto* submenu = menu.addMenu(group.title);
-        addTaskChoices(*submenu, group, [](const std::function<void()>& create) {
-            create();
-        });
+        for (const auto& choice : group.choices)
+        {
+            auto* action = submenu->addAction(choice.name);
+            QObject::connect(action, &QAction::triggered, submenu, choice.create);
+        }
     }
 }
 

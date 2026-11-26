@@ -144,9 +144,6 @@ public:
      */
     void setObject(GtObject* obj);
 
-    /** Shows a single existing property of obj using the registered item. */
-    void setProperty(GtObject* obj, GtAbstractProperty* property);
-
     /** Displays selected properties, including properties of child objects. */
     void setProperties(GtObject* obj, const QList<GtPropertySelection>& selection);
 

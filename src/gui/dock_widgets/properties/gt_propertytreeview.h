@@ -17,7 +17,6 @@
 
 class GtPropertyModel;
 struct GtPropertySelection;
-class GtAbstractProperty;
 class GtTreeFilterModel;
 class GtObject;
 class GtProject;
@@ -70,9 +69,6 @@ public:
      * @param obj
      */
     void setObject(GtObject* obj, bool processEvents = true);
-
-    /** Shows a single actual property using its regular value editor. */
-    void setProperty(GtObject* obj, GtAbstractProperty* property);
 
     /** Shows selected properties in the standard property table. */
     void setProperties(GtObject* obj, const QList<GtPropertySelection>& selection);

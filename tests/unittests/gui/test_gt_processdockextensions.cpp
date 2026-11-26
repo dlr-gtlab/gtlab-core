@@ -8,21 +8,31 @@
 
 #include "gt_processdockextensions.h"
 #include "internal/gt_processdockextensions_p.h"
+#include "gt_application.h"
 #include "gt_intproperty.h"
 #include "gt_objectmodel.h"
 #include "gt_processcomponentmodel.h"
 #include "gt_processfiltermodel.h"
+#include "gt_processwizard.h"
 #include "gt_propertymodel.h"
 #include "gt_task.h"
 #include "gt_taskgroup.h"
+#include "gt_taskprovider.h"
 
+#include <QAbstractButton>
 #include <QAction>
-#include <QComboBox>
+#include <QCoreApplication>
 #include <QDockWidget>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMetaObject>
+#include <QScopeGuard>
+#include <QSettings>
 #include <QStackedWidget>
+#include <QStandardPaths>
+#include <QTabBar>
+#include <QTemporaryDir>
+#include <QTreeView>
 #include <QVBoxLayout>
 
 #include <utility>
@@ -156,11 +166,12 @@ TEST(ProcessDockExtensions, taskChoicesUseTheRequestedGroupAndExpireWithTheirOwn
         [&chosen](GtTaskGroup& target) {
             return QList<gt::gui::ProcessTaskChoice>{{QStringLiteral("Compressor"),
                 [&chosen, &target] { chosen = &target; }}};
-        });
+        }, QStringLiteral("Blueprints"));
 
     auto available = gt::gui::processTaskChoices(&group);
     ASSERT_EQ(available.size(), 1);
     EXPECT_EQ(available.front().title, QStringLiteral("From Blueprint"));
+    EXPECT_EQ(available.front().category, QStringLiteral("Blueprints"));
     ASSERT_EQ(available.front().choices.size(), 1);
     EXPECT_EQ(available.front().choices.front().name, QStringLiteral("Compressor"));
     available.front().choices.front().create();
@@ -171,6 +182,62 @@ TEST(ProcessDockExtensions, taskChoicesUseTheRequestedGroupAndExpireWithTheirOwn
     available.front().choices.front().create();
     EXPECT_EQ(chosen, nullptr);
     EXPECT_TRUE(gt::gui::processTaskChoices(&group).isEmpty());
+}
+
+TEST(ProcessDockExtensions, selectsBlueprintsAlongsideBuiltInTasks)
+{
+    QTemporaryDir settingsDirectory;
+    ASSERT_TRUE(settingsDirectory.isValid());
+    const auto settingsFormat = QSettings::defaultFormat();
+    QStandardPaths::setTestModeEnabled(true);
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
+    const auto restoreSettings = qScopeGuard([settingsFormat] {
+        QSettings::setDefaultFormat(settingsFormat);
+        QStandardPaths::setTestModeEnabled(false);
+    });
+
+    GtApplication application(QCoreApplication::instance());
+    application.init();
+    application.loadModules();
+    GtTaskProvider provider;
+    GtProcessWizard wizard(nullptr, &provider);
+    bool blueprintCreated = false;
+    wizard.addTaskChoices({{QStringLiteral("From Blueprint"),
+                            {{QStringLiteral("Compressor"), [&] { blueprintCreated = true; }}},
+                            QStringLiteral("Blueprints")}});
+    wizard.show();
+
+    auto* tree = wizard.currentPage()->findChild<QTreeView*>();
+    ASSERT_NE(tree, nullptr);
+    const auto* model = tree->model();
+    const auto find = [&](const QString& label) {
+        return model->match(model->index(0, 0), Qt::DisplayRole, label, 1,
+                            Qt::MatchExactly | Qt::MatchRecursive).value(0);
+    };
+    const auto task = find(QStringLiteral("Simple Task"));
+    const auto category = find(QStringLiteral("Blueprints"));
+    ASSERT_TRUE(task.isValid());
+    ASSERT_TRUE(category.isValid());
+    const auto blueprint = model->index(0, 0, category);
+    ASSERT_EQ(blueprint.data().toString(), QStringLiteral("Compressor"));
+
+    tree->setCurrentIndex(task);
+    EXPECT_TRUE(wizard.button(QWizard::NextButton)->isEnabled());
+    EXPECT_FALSE(wizard.selectedTaskChoice());
+
+    tree->setCurrentIndex(blueprint);
+    auto* next = wizard.button(QWizard::NextButton);
+    ASSERT_TRUE(next->isVisible());
+    ASSERT_TRUE(next->isEnabled());
+    next->click();
+    EXPECT_EQ(wizard.result(), QDialog::Accepted);
+    EXPECT_FALSE(provider.componentInitialized());
+    EXPECT_FALSE(blueprintCreated);
+    const auto create = wizard.selectedTaskChoice();
+    ASSERT_TRUE(create);
+    create();
+    EXPECT_TRUE(blueprintCreated);
 }
 
 TEST(ProcessDockExtensions, createsAndActivatesRegisteredPage)
@@ -188,12 +255,12 @@ TEST(ProcessDockExtensions, createsAndActivatesRegisteredPage)
 
     auto* pageHost = new QWidget;
     auto* layout = new QVBoxLayout(pageHost);
-    auto* selector = new QComboBox(pageHost);
+    auto* selector = new QTabBar(pageHost);
     auto* stack = new QStackedWidget(pageHost);
     layout->addWidget(selector);
     layout->addWidget(stack);
     stack->addWidget(new QWidget);
-    selector->addItem(QStringLiteral("Processes"), QStringLiteral("processes"));
+    selector->addTab(QStringLiteral("Processes"));
     dock->setWidget(pageHost);
 
     window.show();
@@ -206,7 +273,7 @@ TEST(ProcessDockExtensions, createsAndActivatesRegisteredPage)
     ASSERT_EQ(stack->count(), 2);
     ASSERT_EQ(selector->count(), 2);
     EXPECT_FALSE(selector->isHidden());
-    EXPECT_EQ(selector->itemData(1).toString(),
+    EXPECT_EQ(selector->tabData(1).toString(),
               QStringLiteral("test-process-dock-page"));
 
     selector->setCurrentIndex(1);
@@ -247,23 +314,23 @@ TEST(ProcessDockExtensions, rejectsInvalidAndDuplicatePages)
 
     QStackedWidget stack;
     stack.addWidget(new QWidget);
-    QComboBox selector;
-    selector.addItem(QStringLiteral("Processes"), QStringLiteral("processes"));
+    QTabBar selector;
+    selector.addTab(QStringLiteral("Processes"));
     QDockWidget dock;
 
     gt::gui::detail::initializeProcessDockPages(&stack, &selector, &dock);
 
     EXPECT_EQ(stack.count(), 2);
     EXPECT_EQ(selector.count(), 2);
-    EXPECT_EQ(selector.itemData(1).toString(), QStringLiteral("unique-page"));
+    EXPECT_EQ(selector.tabData(1).toString(), QStringLiteral("unique-page"));
 }
 
 TEST(ProcessDockExtensions, hidesSelectorWhenOnlyBuiltInPageExists)
 {
     QStackedWidget stack;
     stack.addWidget(new QWidget);
-    QComboBox selector;
-    selector.addItem(QStringLiteral("Processes"), QStringLiteral("processes"));
+    QTabBar selector;
+    selector.addTab(QStringLiteral("Processes"));
     selector.show();
     QDockWidget dock;
 

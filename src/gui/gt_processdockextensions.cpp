@@ -13,7 +13,6 @@
 #include "gt_taskgroup.h"
 
 #include <QAction>
-#include <QComboBox>
 #include <QDockWidget>
 #include <QGlobalStatic>
 #include <QMenuBar>
@@ -21,6 +20,7 @@
 #include <QMenu>
 #include <QSet>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QWidget>
 
 #include <algorithm>
@@ -42,6 +42,7 @@ struct TaskChoicesRegistration
     QPointer<QObject> owner;
     QString title;
     std::function<QList<gt::gui::ProcessTaskChoice>(GtTaskGroup&)> choices;
+    QString category;
 };
 
 Q_GLOBAL_STATIC(QList<TaskChoicesRegistration>, taskChoices)
@@ -115,12 +116,15 @@ contextActionRegistrations()
 void
 gt::gui::registerProcessTaskChoices(
     QObject* owner, QString title,
-    std::function<QList<ProcessTaskChoice>(GtTaskGroup&)> choices)
+    std::function<QList<ProcessTaskChoice>(GtTaskGroup&)> choices,
+    QString category)
 {
     auto* entries = taskChoices();
     if (!entries || !owner || title.isEmpty() || !choices) return;
 
-    entries->append(TaskChoicesRegistration{owner, std::move(title), std::move(choices)});
+    if (category.isEmpty()) category = title;
+    entries->append(TaskChoicesRegistration{
+        owner, std::move(title), std::move(choices), std::move(category)});
     QObject::connect(owner, &QObject::destroyed, [] {
         if (auto* entries = taskChoices())
         {
@@ -141,7 +145,7 @@ gt::gui::processTaskChoices(GtTaskGroup* group)
     {
         if (!entry.owner) continue;
 
-        ProcessTaskChoices available{entry.title, {}};
+        ProcessTaskChoices available{entry.title, {}, entry.category};
         for (auto choice : entry.choices(*group))
         {
             if (choice.name.isEmpty() || !choice.create) continue;
@@ -263,7 +267,7 @@ gt::gui::detail::processDockContextActions()
 
 void
 gt::gui::detail::initializeProcessDockPages(QStackedWidget* stack,
-                                            QComboBox* selector,
+                                            QTabBar* selector,
                                             QDockWidget* dock)
 {
     if (!stack || !selector || !dock)
@@ -271,8 +275,7 @@ gt::gui::detail::initializeProcessDockPages(QStackedWidget* stack,
         return;
     }
 
-    QObject::connect(selector,
-                     QOverload<int>::of(&QComboBox::currentIndexChanged), stack,
+    QObject::connect(selector, &QTabBar::currentChanged, stack,
                      &QStackedWidget::setCurrentIndex, Qt::UniqueConnection);
 
     QSet<QString> pageIds{QStringLiteral("processes")};
@@ -305,7 +308,7 @@ gt::gui::detail::initializeProcessDockPages(QStackedWidget* stack,
         pageIds.insert(id);
 
         const int pageIndex = stack->addWidget(page);
-        selector->addItem(page->icon(), page->title(), id);
+        selector->setTabData(selector->addTab(page->icon(), page->title()), id);
         QObject::connect(page, &GtProcessDockPage::activationRequested, dock,
                          [selector, dock, pageIndex]() {
                              selector->setCurrentIndex(pageIndex);

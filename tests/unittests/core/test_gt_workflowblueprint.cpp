@@ -17,6 +17,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 
 #include <gtest/gtest.h>
@@ -47,14 +49,28 @@ TEST(TestWorkflowBlueprint, EncodesIdentityAndRejectsDuplicateInputs)
     definition.revision = gt::blueprints::newId();
     definition.name = task.objectName();
     definition.task = task.toMemento().toByteArray();
+    definition.category = QStringLiteral("Aerodynamics / Compressors");
+    definition.description = QStringLiteral("Optimizes the operating point.\nUses a project object.");
 
     QString error;
-    auto loaded = gt::blueprints::readDefinition(
-        gt::blueprints::writeDefinition(definition), error);
+    const auto serialized = gt::blueprints::writeDefinition(definition);
+    const auto loaded = gt::blueprints::readDefinition(serialized, error);
     ASSERT_TRUE(loaded) << error.toStdString();
     EXPECT_EQ(loaded->id, definition.id);
     EXPECT_EQ(loaded->revision, definition.revision);
     EXPECT_EQ(loaded->task, definition.task);
+    EXPECT_EQ(loaded->category, definition.category);
+    EXPECT_EQ(loaded->description, definition.description);
+
+    auto previous = QJsonDocument::fromJson(serialized).object();
+    previous.remove(QStringLiteral("category"));
+    previous.remove(QStringLiteral("description"));
+    const auto previousBytes = QJsonDocument(previous).toJson();
+    const auto legacy = gt::blueprints::readDefinition(previousBytes, error);
+    ASSERT_TRUE(legacy) << error.toStdString();
+    EXPECT_TRUE(legacy->category.isEmpty());
+    EXPECT_TRUE(legacy->description.isEmpty());
+    EXPECT_EQ(gt::blueprints::writeDefinition(*legacy), previousBytes);
 
     gt::blueprints::Input input;
     input.id = gt::blueprints::newId();

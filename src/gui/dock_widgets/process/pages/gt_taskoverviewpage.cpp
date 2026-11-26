@@ -82,6 +82,13 @@ GtTaskOverviewPage::GtTaskOverviewPage(GtProcessWizard* parent) :
 bool
 GtTaskOverviewPage::validatePage()
 {
+    if (selectedTaskChoice())
+    {
+        // The caller configures the contribution after the selection closes.
+        m_wizard->QDialog::done(QDialog::Accepted);
+        return false;
+    }
+
     if (!m_wizard)
     {
         gtError() << "m_wizard == nullptr";
@@ -212,6 +219,26 @@ GtTaskOverviewPage::isComplete() const
     }
 
     return !index.data(GtTaskOverviewModel::CategoryRole).toBool();
+}
+
+void
+GtTaskOverviewPage::addTaskChoices(const QList<gt::gui::ProcessTaskChoices>& choices)
+{
+    if (choices.isEmpty()) return;
+
+    auto* model = static_cast<GtTaskOverviewModel*>(m_view->sourceModel());
+    model->addTaskChoices(choices);
+    m_view->expandAll();
+}
+
+std::function<void()>
+GtTaskOverviewPage::selectedTaskChoice() const
+{
+    if (!m_view) return {};
+
+    const auto index = m_view->filterModel()->mapToSource(m_view->currentIndex());
+    const auto* model = static_cast<const GtTaskOverviewModel*>(m_view->sourceModel());
+    return model->taskChoice(index);
 }
 
 void

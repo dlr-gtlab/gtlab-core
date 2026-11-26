@@ -9,6 +9,7 @@
 
 #include "gt_application.h"
 #include "gt_coredatamodel.h"
+#include "gt_icons.h"
 #include "gt_objectmemento.h"
 #include "gt_processdata.h"
 #include "gt_project.h"
@@ -18,18 +19,25 @@
 #include "gt_utilities.h"
 
 #include <QAction>
-#include <QFile>
-#include <QFileDialog>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFile>
+#include <QFileDialog>
+#include <QGroupBox>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QListWidget>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSignalBlocker>
+#include <QSplitter>
+#include <QTextBrowser>
 #include <QTimer>
+#include <QToolButton>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -56,62 +64,104 @@ gt::blueprints::instanceOrigin(const GtTask& task)
 }
 
 Page::Page()
-    : m_list(new QListWidget(this)),
-      m_rename(new QAction(tr("Rename"), m_list)),
+    : m_search(new QLineEdit(this)),
+      m_tree(new QTreeWidget(this)),
+      m_rename(new QAction(tr("Rename"), m_tree)),
       m_status(new QLabel(this)),
       m_instance(new QPushButton(tr("Create Instance…"), this)),
-      m_editable(new QPushButton(tr("Create Editable Task…"), this)),
       m_edit(new QPushButton(tr("Edit Interface…"), this)),
-      m_delete(new QPushButton(tr("Delete Blueprint…"), this)),
-      m_export(new QPushButton(tr("Export Blueprint…"), this)),
-      m_import(new QPushButton(tr("Import Blueprint…"), this))
+      m_editable(new QAction(tr("Create Editable Task…"), this)),
+      m_delete(new QAction(tr("Delete Blueprint…"), this)),
+      m_export(new QAction(tr("Export Blueprint…"), this)),
+      m_import(new QAction(tr("Import Blueprint…"), this)),
+      m_details(new QGroupBox(tr("Details"), this)),
+      m_preview(new QTextBrowser(m_details))
 {
-    auto* layout = new QVBoxLayout(this);
+    auto* library = new QWidget;
+    auto* listLayout = new QVBoxLayout(library);
+    listLayout->setContentsMargins(0, 0, 0, 0);
+    m_search->setPlaceholderText(tr("Search blueprints…"));
+    m_search->setAccessibleName(tr("Search blueprints"));
+    m_search->setClearButtonEnabled(true);
+    auto* searchAction = m_search->addAction(gt::gui::icon::search(), QLineEdit::LeadingPosition);
+    connect(searchAction, &QAction::triggered, m_search, [this] { m_search->setFocus(); });
+    listLayout->addWidget(m_search);
+
     m_status->setWordWrap(true);
     m_status->setTextFormat(Qt::PlainText);
-    layout->addWidget(m_status);
-    layout->addWidget(m_list, 1);
-    layout->addWidget(m_instance);
-    layout->addWidget(m_editable);
-    layout->addWidget(m_edit);
-    auto* files = new QHBoxLayout;
-    files->addWidget(m_import);
-    files->addWidget(m_export);
-    layout->addLayout(files);
-    layout->addWidget(m_delete);
+    listLayout->addWidget(m_status);
+    listLayout->addWidget(m_tree, 1);
 
-    m_list->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_list->setContextMenuPolicy(Qt::CustomContextMenu);
+    auto* more = new QToolButton(library);
+    more->setText(tr("More"));
+    more->setPopupMode(QToolButton::InstantPopup);
+    auto* menu = new QMenu(more);
+    menu->addAction(m_editable);
+    menu->addSeparator();
+    menu->addAction(m_import);
+    menu->addAction(m_export);
+    menu->addSeparator();
+    menu->addAction(m_delete);
+    more->setMenu(menu);
+
+    auto* actions = new QHBoxLayout;
+    actions->addWidget(m_instance);
+    actions->addWidget(m_edit);
+    actions->addWidget(more);
+    actions->addStretch();
+    listLayout->addLayout(actions);
+
+    auto* detailsLayout = new QVBoxLayout(m_details);
+    m_preview->setFrameShape(QFrame::NoFrame);
+    m_preview->setOpenLinks(false);
+    detailsLayout->addWidget(m_preview);
+
+    auto* splitter = new QSplitter(Qt::Vertical, this);
+    splitter->setChildrenCollapsible(false);
+    splitter->addWidget(library);
+    splitter->addWidget(m_details);
+    splitter->setStretchFactor(0, 2);
+    splitter->setStretchFactor(1, 1);
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(splitter);
+
+    m_tree->setHeaderHidden(true);
+    m_tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     m_rename->setShortcut(QKeySequence(Qt::Key_F2));
     m_rename->setShortcutContext(Qt::WidgetShortcut);
-    m_list->addAction(m_rename);
+    m_tree->addAction(m_rename);
     connect(m_rename, &QAction::triggered, this, [this] {
-        if (auto* item = m_list->currentItem()) m_list->editItem(item);
+        if (auto* item = m_tree->currentItem()) m_tree->editItem(item);
     });
-    connect(m_list, &QListWidget::customContextMenuRequested, this,
+    connect(m_tree, &QTreeWidget::customContextMenuRequested, this,
             [this](const QPoint& pos) {
-        auto* item = m_list->itemAt(pos);
-        if (!item) return;
-        m_list->setCurrentItem(item);
-        QMenu menu(m_list);
-        menu.addAction(m_rename);
-        menu.exec(m_list->viewport()->mapToGlobal(pos));
+        auto* item = m_tree->itemAt(pos);
+        if (!item || !item->data(0, Qt::UserRole).isValid()) return;
+        m_tree->setCurrentItem(item);
+        QMenu context(m_tree);
+        context.addAction(m_rename);
+        context.exec(m_tree->viewport()->mapToGlobal(pos));
     });
-    connect(m_list, &QListWidget::itemChanged, this, &Page::renameItem);
-    connect(m_list, &QListWidget::currentItemChanged, this, &Page::updateActions);
-    connect(m_list, &QListWidget::itemDoubleClicked, this, [this] {
-        if (m_instance->isEnabled()) m_instance->click();
+    connect(m_tree, &QTreeWidget::itemChanged, this, &Page::renameItem);
+    connect(m_tree, &QTreeWidget::currentItemChanged, this, &Page::updateActions);
+    connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
+        if (item->data(0, Qt::UserRole).isValid() && m_instance->isEnabled())
+        {
+            m_instance->click();
+        }
     });
+    connect(m_search, &QLineEdit::textChanged, this, [this] { refresh(); });
     connect(m_instance, &QPushButton::clicked, this, [this] {
         createTask(selectedDefinition(), currentGroup(), false);
     });
-    connect(m_editable, &QPushButton::clicked, this, [this] {
+    connect(m_editable, &QAction::triggered, this, [this] {
         createTask(selectedDefinition(), currentGroup(), true);
     });
     connect(m_edit, &QPushButton::clicked, this, &Page::editSelected);
-    connect(m_delete, &QPushButton::clicked, this, &Page::deleteSelected);
-    connect(m_import, &QPushButton::clicked, this, &Page::importBlueprint);
-    connect(m_export, &QPushButton::clicked, this, &Page::exportSelected);
+    connect(m_delete, &QAction::triggered, this, &Page::deleteSelected);
+    connect(m_import, &QAction::triggered, this, &Page::importBlueprint);
+    connect(m_export, &QAction::triggered, this, &Page::exportSelected);
     connect(gtApp, &GtCoreApplication::currentProjectChanged, this, &Page::watchProject);
     watchProject(gtApp->currentProject());
 }
@@ -126,6 +176,12 @@ QString
 Page::title() const
 {
     return tr("Blueprints");
+}
+
+QIcon
+Page::icon() const
+{
+    return gt::gui::icon::fileDoc();
 }
 
 Catalog*
@@ -146,8 +202,8 @@ Page::currentGroup() const
 QString
 Page::selectedDefinition() const
 {
-    const auto* item = m_list->currentItem();
-    return item ? item->data(Qt::UserRole).toString() : QString{};
+    const auto* item = m_tree->currentItem();
+    return item ? item->data(0, Qt::UserRole).toString() : QString{};
 }
 
 void
@@ -158,21 +214,23 @@ Page::watchProject(GtProject* project)
     if (m_catalog)
     {
         connect(m_catalog, qOverload<GtObject*>(&GtObject::dataChanged),
-                this, &Page::refresh);
+                this, [this] { refresh(); });
         connect(m_catalog, qOverload<GtObject*, GtAbstractProperty*>(&GtObject::dataChanged),
-                this, &Page::refresh);
-        connect(m_catalog, &QObject::destroyed, this, &Page::refresh);
+                this, [this] { refresh(); });
+        connect(m_catalog, &QObject::destroyed, this, [this] { refresh(); });
     }
     refresh();
 }
 
 void
-Page::refresh()
+Page::refresh(const QString& preferredId)
 {
-    const auto selection = selectedDefinition();
-    m_list->clear();
+    const auto selection = preferredId.isEmpty() ? selectedDefinition() : preferredId;
+    const QSignalBlocker blocker(m_tree);
+    m_tree->clear();
 
     auto* data = catalog();
+    m_search->setEnabled(data);
     if (!data)
     {
         m_status->setText(tr("Open a project to work with blueprints."));
@@ -181,21 +239,66 @@ Page::refresh()
         return;
     }
 
-    const auto unavailable = data->unavailableFiles();
-    m_status->setText(unavailable.isEmpty()
-        ? tr("Create a blueprint from a task or import a blueprint file.")
-        : tr("Unavailable blueprint data: %1").arg(unavailable.join(QStringLiteral(", "))));
-
+    const auto query = m_search->text().trimmed();
+    QHash<QString, QTreeWidgetItem*> categories;
+    QTreeWidgetItem* selected = nullptr;
+    const auto folderIcon = gt::gui::icon::folder();
+    const auto blueprintIcon = icon();
     for (const auto& definition : data->definitions())
     {
-        auto* item = new QListWidgetItem(definition.name, m_list);
+        QStringList category = definition.category.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        for (auto& part : category) part = part.trimmed();
+        category.removeAll(QString{});
+        if (category.isEmpty()) category.append(tr("Uncategorized"));
+        if (!query.isEmpty() &&
+            !definition.name.contains(query, Qt::CaseInsensitive) &&
+            !category.join(QStringLiteral(" / ")).contains(query, Qt::CaseInsensitive) &&
+            !definition.description.contains(query, Qt::CaseInsensitive))
+        {
+            continue;
+        }
+
+        auto* parent = m_tree->invisibleRootItem();
+        QString path;
+        for (const auto& part : category)
+        {
+            path += QLatin1Char('/') + part;
+            auto*& folder = categories[path];
+            if (!folder)
+            {
+                folder = new QTreeWidgetItem(parent, {part});
+                folder->setIcon(0, folderIcon);
+                folder->setFlags(folder->flags() & ~Qt::ItemIsSelectable);
+            }
+            parent = folder;
+        }
+
+        auto* item = new QTreeWidgetItem(parent, {definition.name});
+        item->setIcon(0, blueprintIcon);
         item->setFlags(item->flags() | Qt::ItemIsEditable);
-        item->setData(Qt::UserRole, definition.id);
-        if (definition.id == selection) m_list->setCurrentItem(item);
+        item->setData(0, Qt::UserRole, definition.id);
+        if (definition.id == selection) selected = item;
     }
-    m_list->sortItems();
-    if (!m_list->currentItem() && m_list->count()) m_list->setCurrentRow(0);
-    m_status->setVisible(m_list->count() == 0 || !unavailable.isEmpty());
+    m_tree->sortItems(0, Qt::AscendingOrder);
+    m_tree->expandAll();
+    auto* first = *QTreeWidgetItemIterator(m_tree, QTreeWidgetItemIterator::NoChildren);
+    m_tree->setCurrentItem(selected ? selected : first);
+
+    const auto unavailable = data->unavailableFiles();
+    QStringList messages;
+    if (!first)
+    {
+        messages.append(query.isEmpty()
+            ? tr("Create a blueprint from a task or import a blueprint file.")
+            : tr("No matching blueprints."));
+    }
+    if (!unavailable.isEmpty())
+    {
+        messages.append(tr("Unavailable blueprint data: %1")
+                            .arg(unavailable.join(QStringLiteral(", "))));
+    }
+    m_status->setText(messages.join(QLatin1Char('\n')));
+    m_status->setVisible(!messages.isEmpty());
     updateActions();
 }
 
@@ -203,7 +306,8 @@ void
 Page::updateActions()
 {
     const auto* data = catalog();
-    const bool selected = data && !selectedDefinition().isEmpty();
+    const auto definition = data ? data->definition(selectedDefinition()) : std::nullopt;
+    const bool selected = definition.has_value();
     m_rename->setEnabled(selected);
     m_instance->setEnabled(selected && data->canRecordOrigin());
     m_editable->setEnabled(selected);
@@ -211,6 +315,35 @@ Page::updateActions()
     m_delete->setEnabled(selected);
     m_export->setEnabled(selected);
     m_import->setEnabled(data);
+    m_details->setVisible(selected);
+    if (!definition) return;
+
+    QString html = QStringLiteral("<h3>%1</h3>").arg(definition->name.toHtmlEscaped());
+    if (!definition->description.isEmpty())
+    {
+        html += QStringLiteral("<p>%1</p>").arg(
+            definition->description.toHtmlEscaped().replace(QLatin1Char('\n'),
+                                                            QStringLiteral("<br>")));
+    }
+    if (definition->inputs.isEmpty())
+    {
+        html += QStringLiteral("<p>%1</p>").arg(tr("This blueprint has no public inputs."));
+    }
+    else
+    {
+        html += QStringLiteral("<p><b>%1</b></p><ul>").arg(tr("Inputs"));
+        for (const auto& input : definition->inputs)
+        {
+            html += QStringLiteral("<li><b>%1</b>").arg(input.name.toHtmlEscaped());
+            if (!input.description.isEmpty())
+            {
+                html += QStringLiteral("<br>") + input.description.toHtmlEscaped();
+            }
+            html += QStringLiteral("</li>");
+        }
+        html += QStringLiteral("</ul>");
+    }
+    m_preview->setHtml(html);
 }
 
 void
@@ -312,7 +445,7 @@ Page::createFromTask(GtTask* source)
     if (!captured) return showError(error);
 
     Definition definition{newId(), newId(), task->objectName(),
-                          captured->toMemento().toByteArray(), {}};
+                          captured->toMemento().toByteArray(), {}, {}, {}};
     if (!editInterface(definition, *captured, this) || !isCurrent(project) ||
         !data || data != catalog())
     {
@@ -323,15 +456,11 @@ Page::createFromTask(GtTask* source)
         auto command = gtApp->makeCommand(project, tr("Create blueprint"));
         data->put(definition);
     }
-    refresh();
-    for (int row = 0; row < m_list->count(); ++row)
     {
-        if (m_list->item(row)->data(Qt::UserRole) == definition.id)
-        {
-            m_list->setCurrentRow(row);
-            break;
-        }
+        const QSignalBlocker blocker(m_search);
+        m_search->clear();
     }
+    refresh(definition.id);
     emit activationRequested();
 }
 
@@ -468,17 +597,17 @@ Page::configure(GtTask* task)
 }
 
 void
-Page::renameItem(QListWidgetItem* item)
+Page::renameItem(QTreeWidgetItem* item)
 {
     QPointer<Catalog> data(catalog());
     if (!data || !item) return;
 
-    const auto id = item->data(Qt::UserRole).toString();
+    const auto id = item->data(0, Qt::UserRole).toString();
     const auto definition = data->definition(id);
-    if (!definition || item->text() == definition->name) return;
+    if (!definition || item->text(0) == definition->name) return;
 
-    const auto name = item->text().trimmed();
-    // Keep the list item alive until the inline editor has committed its value.
+    const auto name = item->text(0).trimmed();
+    // Keep the tree item alive until the inline editor has committed its value.
     QTimer::singleShot(0, this, [this, data, id, name] {
         if (!data || data != catalog()) return;
         auto current = data->definition(id);

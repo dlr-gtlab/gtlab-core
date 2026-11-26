@@ -9,20 +9,19 @@
 #include "gt_objectlinkproperty.h"
 #include "gt_processcomponent.h"
 #include "gt_project.h"
+#include "gt_propertymodel.h"
 #include "gt_propertytreeview.h"
 #include "gt_task.h"
 
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
-#include <QGroupBox>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMap>
 #include <QMessageBox>
-#include <QPushButton>
-#include <QScrollArea>
+#include <QPlainTextEdit>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -78,11 +77,17 @@ gt::blueprints::editInterface(Definition& definition, GtTask& task,
 {
     QDialog dialog(parent);
     dialog.setWindowTitle(QObject::tr("Blueprint Interface"));
-    dialog.resize(820, 480);
+    dialog.resize(820, 540);
     QVBoxLayout layout(&dialog);
     auto* form = new QFormLayout;
     auto* name = new QLineEdit(definition.name, &dialog);
     form->addRow(QObject::tr("Blueprint name"), name);
+    auto* category = new QLineEdit(definition.category, &dialog);
+    category->setPlaceholderText(QObject::tr("e.g. Aerodynamics / Compressors"));
+    form->addRow(QObject::tr("Category"), category);
+    auto* description = new QPlainTextEdit(definition.description, &dialog);
+    description->setMaximumHeight(4 * description->fontMetrics().lineSpacing());
+    form->addRow(QObject::tr("Description"), description);
     layout.addLayout(form);
 
     auto* tree = new QTreeWidget(&dialog);
@@ -154,6 +159,8 @@ gt::blueprints::editInterface(Definition& definition, GtTask& task,
             inputs.append(std::move(input));
         }
         definition.name = newName;
+        definition.category = category->text().trimmed();
+        definition.description = description->toPlainText().trimmed();
         definition.inputs = std::move(inputs);
         dialog.accept();
     });
@@ -170,18 +177,14 @@ gt::blueprints::configureInputs(GtTask& task, const QList<Input>& inputs,
     dialog.setWindowTitle(title);
     dialog.resize(650, 430);
     QVBoxLayout layout(&dialog);
-    if (!origin.isEmpty()) layout.addWidget(new QLabel(origin, &dialog));
-
-    auto* scroll = new QScrollArea(&dialog);
-    auto* content = new QWidget;
-    auto* fields = new QVBoxLayout(content);
-    QMap<QString, QVBoxLayout*> groups;
-    if (inputs.isEmpty())
+    if (!origin.isEmpty())
     {
-        fields->addWidget(new QLabel(QObject::tr("This blueprint has no public inputs."),
-                                     content));
+        auto* label = new QLabel(origin, &dialog);
+        label->setTextFormat(Qt::PlainText);
+        layout.addWidget(label);
     }
 
+    QList<GtPropertySelection> rows;
     for (const auto& input : inputs)
     {
         auto* owner = task.getObjectByUuid(input.owner);
@@ -193,44 +196,23 @@ gt::blueprints::configureInputs(GtTask& task, const QList<Input>& inputs,
             return false;
         }
 
-        auto* target = fields;
-        if (!input.group.isEmpty())
-        {
-            auto* groupLayout = groups.value(input.group);
-            if (!groupLayout)
-            {
-                auto* group = new QGroupBox(input.group, content);
-                groupLayout = new QVBoxLayout(group);
-                groups.insert(input.group, groupLayout);
-                fields->addWidget(group);
-            }
-            target = groupLayout;
-        }
-
-        auto* label = new QLabel(input.name, content);
-        label->setTextFormat(Qt::PlainText);
-        label->setToolTip(input.description);
-        target->addWidget(label);
-        if (!input.description.isEmpty())
-        {
-            auto* description = new QLabel(input.description, content);
-            description->setTextFormat(Qt::PlainText);
-            description->setWordWrap(true);
-            target->addWidget(description);
-        }
-
-        auto* editor = new GtPropertyTreeView(&scope, content);
-        editor->setProperty(owner, property);
-        editor->setHeaderHidden(true);
-        editor->setMinimumHeight(65);
-        editor->setMaximumHeight(95);
-        target->addWidget(editor);
+        rows.append(GtPropertySelection{
+            owner, property, input.name, input.description, input.group, {}});
     }
 
-    fields->addStretch();
-    scroll->setWidget(content);
-    scroll->setWidgetResizable(true);
-    layout.addWidget(scroll);
+    if (rows.isEmpty())
+    {
+        layout.addWidget(new QLabel(QObject::tr("This blueprint has no public inputs."),
+                                    &dialog));
+        layout.addStretch();
+    }
+    else
+    {
+        auto* editor = new GtPropertyTreeView(&scope, &dialog);
+        editor->setProperties(&task, rows);
+        layout.addWidget(editor, 1);
+    }
+
     QObject::connect(dialogButtons(dialog, layout), &QDialogButtonBox::accepted,
                      &dialog, [&] {
         if (!project) return dialog.reject();

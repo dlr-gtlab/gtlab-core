@@ -16,10 +16,13 @@
 class GtProject;
 class GtTaskGroup;
 class QAction;
+class QGroupBox;
 class QLabel;
-class QListWidget;
-class QListWidgetItem;
+class QLineEdit;
 class QPushButton;
+class QTextBrowser;
+class QTreeWidget;
+class QTreeWidgetItem;
 
 namespace gt::blueprints
 {
@@ -35,6 +38,7 @@ public:
 
     QString pageId() const override;
     QString title() const override;
+    QIcon icon() const override;
     bool canCreateFrom(GtTask* source) const;
     bool canConfigure(GtTask* task) const;
     void createFromTask(GtTask* source);
@@ -47,10 +51,10 @@ private:
     GtTaskGroup* currentGroup() const;
     QString selectedDefinition() const;
     void watchProject(GtProject* project);
-    void refresh();
+    void refresh(const QString& preferredId = {});
     void updateActions();
     void createTask(const QString& id, GtTaskGroup* group, bool editable);
-    void renameItem(QListWidgetItem* item);
+    void renameItem(QTreeWidgetItem* item);
     void editSelected();
     void deleteSelected();
     void importBlueprint();
@@ -58,15 +62,18 @@ private:
     void showError(const QString& message);
 
     QPointer<Catalog> m_catalog;
-    QListWidget* m_list;
+    QLineEdit* m_search;
+    QTreeWidget* m_tree;
     QAction* m_rename;
     QLabel* m_status;
     QPushButton* m_instance;
-    QPushButton* m_editable;
     QPushButton* m_edit;
-    QPushButton* m_delete;
-    QPushButton* m_export;
-    QPushButton* m_import;
+    QAction* m_editable;
+    QAction* m_delete;
+    QAction* m_export;
+    QAction* m_import;
+    QGroupBox* m_details;
+    QTextBrowser* m_preview;
 };
 }
 

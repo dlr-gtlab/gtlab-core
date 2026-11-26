@@ -14,8 +14,15 @@
 
 #include <QWizardPage>
 
+#include <functional>
+
 class GtProcessWizard;
 class GtProcessOverviewTree;
+
+namespace gt::gui
+{
+struct ProcessTaskChoices;
+}
 
 /**
  * @brief The GtTaskOverviewPage class
@@ -42,6 +49,8 @@ public:
      * @return
      */
     bool isComplete() const override;
+    void addTaskChoices(const QList<gt::gui::ProcessTaskChoices>& choices);
+    std::function<void()> selectedTaskChoice() const;
 
 private:
     /// Tree view

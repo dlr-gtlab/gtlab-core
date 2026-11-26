@@ -80,12 +80,14 @@ struct ProcessTaskChoices
 {
     QString title;
     QList<ProcessTaskChoice> choices;
+    QString category;
 };
 
 /** Supplies a group of task choices to the Add menu and the task wizard. */
 GT_GUI_EXPORT void registerProcessTaskChoices(
     QObject* owner, QString title,
-    std::function<QList<ProcessTaskChoice>(GtTaskGroup&)> choices);
+    std::function<QList<ProcessTaskChoice>(GtTaskGroup&)> choices,
+    QString category = {});
 
 /** Resolves the available choices for the active task group. */
 GT_GUI_EXPORT QList<ProcessTaskChoices> processTaskChoices(GtTaskGroup* group);

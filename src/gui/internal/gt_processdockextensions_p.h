@@ -12,10 +12,10 @@
 #include <QPointer>
 
 class QAction;
-class QComboBox;
 class QDockWidget;
 class QMenu;
 class QStackedWidget;
+class QTabBar;
 class GtTask;
 class GtTaskGroup;
 
@@ -39,7 +39,7 @@ GT_GUI_EXPORT QList<ProcessDockAction> processDockAddActions();
 GT_GUI_EXPORT QList<ProcessDockAction> processDockContextActions();
 
 GT_GUI_EXPORT void initializeProcessDockPages(QStackedWidget* stack,
-                                              QComboBox* selector,
+                                              QTabBar* selector,
                                               QDockWidget* dock);
 GT_GUI_EXPORT GtObject* processAddTarget(GtObject* selectedComponent,
                                          GtObject* selectedObject,
