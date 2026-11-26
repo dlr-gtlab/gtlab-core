@@ -41,6 +41,8 @@ public:
     std::optional<Definition> definition(const QString& id) const;
     void put(const Definition& definition);
     void remove(const QString& id);
+    bool moveBlueprint(const QString& id, const QStringList& category);
+    bool renameCategory(const QStringList& category, const QString& name, QString& error);
     QStringList unavailableFiles() const;
 
     bool canRecordOrigin() const;
@@ -57,6 +59,7 @@ private:
 };
 
 bool writeFile(const QString& path, const QByteArray& data, QString& error);
+QStringList categoryPath(const QString& category);
 }
 
 #endif

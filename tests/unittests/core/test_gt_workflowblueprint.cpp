@@ -133,6 +133,66 @@ TEST(TestWorkflowBlueprint, SavesIndividuallyAndPreservesUnreadableFiles)
     EXPECT_EQ(broken.readAll(), QByteArray("unreadable"));
 }
 
+TEST(TestWorkflowBlueprint, MovesBlueprintsAndRenamesCategoryBranches)
+{
+    using namespace gt::blueprints;
+    QTemporaryDir storage;
+    ASSERT_TRUE(storage.isValid());
+    const QDir dir(storage.path());
+    if (!gtObjectFactory->knownClass(GT_CLASSNAME(GtTask)))
+    {
+        gtObjectFactory->registerClass(GtTask::staticMetaObject, QStringLiteral("UnitTest"));
+    }
+
+    GtTask task;
+    const auto memento = task.toMemento().toByteArray();
+    const Definition direct{newId(), newId(), QStringLiteral("Direct"), memento, {},
+                            QStringLiteral("Aero"), {}};
+    const Definition nested{newId(), newId(), QStringLiteral("Nested"), memento, {},
+                            QStringLiteral(" Aero/ Compressors "), {}};
+    const Definition other{newId(), newId(), QStringLiteral("Other"), memento, {},
+                           QStringLiteral("Aerodynamics"), {}};
+    const Definition ungrouped{newId(), newId(), QStringLiteral("Ungrouped"), memento, {}, {}, {}};
+    Catalog catalog;
+    catalog.put(direct);
+    catalog.put(nested);
+    catalog.put(other);
+    catalog.put(ungrouped);
+    const auto instanceId = newId();
+    catalog.recordOrigin(instanceId, {direct.id, direct.revision, direct.name, {}});
+
+    QString error;
+    EXPECT_FALSE(catalog.renameCategory({QStringLiteral("Aero")}, QStringLiteral("Aero / New"), error));
+    EXPECT_FALSE(error.isEmpty());
+    EXPECT_FALSE(catalog.renameCategory({QStringLiteral("Aero")}, QStringLiteral("Aerodynamics"), error));
+    EXPECT_FALSE(error.isEmpty());
+    ASSERT_TRUE(catalog.definition(direct.id));
+    EXPECT_EQ(catalog.definition(direct.id)->revision, direct.revision);
+    ASSERT_TRUE(catalog.definition(nested.id));
+    EXPECT_EQ(catalog.definition(nested.id)->category, nested.category);
+
+    EXPECT_TRUE(catalog.renameCategory({QStringLiteral("Aero")}, QStringLiteral("Fluid Dynamics"), error));
+    EXPECT_TRUE(error.isEmpty());
+    EXPECT_TRUE(catalog.moveBlueprint(ungrouped.id, {QStringLiteral("Fluid Dynamics")}));
+    EXPECT_FALSE(catalog.moveBlueprint(ungrouped.id, {QStringLiteral("Fluid Dynamics")}));
+    EXPECT_TRUE(catalog.moveBlueprint(direct.id, {}));
+    ASSERT_TRUE(catalog.save(dir));
+
+    const auto loaded = Catalog::load(dir);
+    ASSERT_TRUE(loaded->definition(nested.id));
+    EXPECT_EQ(loaded->definition(nested.id)->category, QStringLiteral("Fluid Dynamics / Compressors"));
+    EXPECT_NE(loaded->definition(nested.id)->revision, nested.revision);
+    ASSERT_TRUE(loaded->definition(other.id));
+    EXPECT_EQ(loaded->definition(other.id)->revision, other.revision);
+    ASSERT_TRUE(loaded->definition(ungrouped.id));
+    EXPECT_EQ(loaded->definition(ungrouped.id)->category, QStringLiteral("Fluid Dynamics"));
+    ASSERT_TRUE(loaded->definition(direct.id));
+    EXPECT_TRUE(loaded->definition(direct.id)->category.isEmpty());
+    EXPECT_EQ(loaded->definition(direct.id)->task, direct.task);
+    ASSERT_TRUE(loaded->origin(instanceId));
+    EXPECT_EQ(loaded->origin(instanceId)->revision, direct.revision);
+}
+
 TEST(TestWorkflowBlueprint, CopiesCustomTaskAndRebindsOnePortableInput)
 {
     using namespace gt::blueprints;

@@ -55,6 +55,7 @@ private:
     void updateActions();
     void createTask(const QString& id, GtTaskGroup* group, bool editable);
     void renameItem(QTreeWidgetItem* item);
+    void moveBlueprint(const QString& id, const QStringList& category);
     void editSelected();
     void deleteSelected();
     void importBlueprint();

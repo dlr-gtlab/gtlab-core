@@ -22,8 +22,10 @@ Create a blueprint
 4. Save the project. GTlab stores each definition as an individual
    ``.gtblueprint`` file in the project's ``blueprints/`` directory.
 
-To rename a definition, select it on the Blueprints tab and press **F2**,
-or choose **Rename** from its context menu.
+To rename a blueprint or category, select it on the Blueprints tab and press
+**F2**, or choose **Rename** from its context menu. A category rename applies
+to its subcategories as well. Drag a blueprint onto a category to move it.
+Drop it onto **Uncategorized** to remove its category assignment.
 
 To reuse an optimization with another object, expose the workflow's object
 link as an input. Use property connections to pass that link to other process

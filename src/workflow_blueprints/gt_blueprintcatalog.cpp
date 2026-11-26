@@ -211,6 +211,69 @@ Catalog::remove(const QString& id)
 }
 
 QStringList
+gt::blueprints::categoryPath(const QString& category)
+{
+    auto path = category.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    for (auto& part : path) part = part.trimmed();
+    path.removeAll(QString{});
+    return path;
+}
+
+bool
+Catalog::moveBlueprint(const QString& id, const QStringList& category)
+{
+    auto item = definition(id);
+    if (!item || categoryPath(item->category) == category) return false;
+
+    item->category = category.join(QStringLiteral(" / "));
+    item->revision = newId();
+    put(*item);
+    return true;
+}
+
+bool
+Catalog::renameCategory(const QStringList& category, const QString& name, QString& error)
+{
+    error.clear();
+    if (category.isEmpty()) return false;
+    const auto label = name.trimmed();
+    if (label == category.constLast()) return false;
+    if (label.isEmpty() || label.contains(QLatin1Char('/')))
+    {
+        error = tr("Enter a category name without a slash.");
+        return false;
+    }
+
+    auto target = category;
+    target.last() = label;
+    auto entries = readObject(m_definitions);
+    bool changed = false;
+    for (auto entry = entries.begin(); entry != entries.end(); ++entry)
+    {
+        QString readError;
+        auto item = readDefinition(entry->toString().toUtf8(), readError);
+        if (!item) continue;
+
+        auto path = categoryPath(item->category);
+        const auto prefix = path.mid(0, category.size());
+        if (prefix == target)
+        {
+            error = tr("A category named %1 already exists here.").arg(label);
+            return false;
+        }
+        if (prefix != category) continue;
+
+        path[category.size() - 1] = label;
+        item->category = path.join(QStringLiteral(" / "));
+        item->revision = newId();
+        entry.value() = QString::fromUtf8(writeDefinition(*item));
+        changed = true;
+    }
+    if (changed) writeObject(m_definitions, entries);
+    return changed;
+}
+
+QStringList
 Catalog::unavailableFiles() const
 {
     return m_unavailable;

@@ -21,6 +21,8 @@
 #include <QAction>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDrag>
+#include <QDropEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QGroupBox>
@@ -30,6 +32,8 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
+#include <QPersistentModelIndex>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -46,6 +50,96 @@ using namespace gt::blueprints;
 
 namespace
 {
+enum TreeRole
+{
+    BlueprintIdRole = Qt::UserRole,
+    CategoryPathRole
+};
+
+class BlueprintTree : public QTreeWidget
+{
+public:
+    using Move = std::function<void(const QString&, const QStringList&)>;
+
+    BlueprintTree(QWidget* parent, Move move)
+        : QTreeWidget(parent), m_move(std::move(move))
+    {
+        setDragDropMode(QAbstractItemView::InternalMove);
+        setDropIndicatorShown(true);
+    }
+
+protected:
+    QStringList mimeTypes() const override
+    {
+        return {QStringLiteral("application/x-gtlab-blueprint")};
+    }
+
+    void startDrag(Qt::DropActions) override
+    {
+        auto* item = currentItem();
+        if (!item || !item->data(0, BlueprintIdRole).isValid()) return;
+
+        // A project or catalog refresh invalidates the drag's source index.
+        m_dragged = currentIndex();
+        auto* drag = new QDrag(this);
+        auto* mime = new QMimeData;
+        mime->setData(mimeTypes().constFirst(), {});
+        drag->setMimeData(mime);
+        drag->setPixmap(item->icon(0).pixmap(iconSize()));
+        drag->exec(Qt::MoveAction);
+        m_dragged = QModelIndex{};
+    }
+
+    void dragEnterEvent(QDragEnterEvent* event) override
+    {
+        if (event->source() == this && m_dragged.isValid()) QTreeWidget::dragEnterEvent(event);
+        else event->ignore();
+    }
+
+    void dragMoveEvent(QDragMoveEvent* event) override
+    {
+        QTreeWidget::dragMoveEvent(event);
+        if (!categoryAt(event).isValid() || dropIndicatorPosition() != OnItem)
+        {
+            event->ignore();
+        }
+    }
+
+    void dropEvent(QDropEvent* event) override
+    {
+        const auto category = categoryAt(event);
+        const bool accepted = category.isValid() && dropIndicatorPosition() == OnItem;
+        stopAutoScroll();
+        setState(NoState);
+        viewport()->update();
+        if (!accepted)
+        {
+            event->ignore();
+            return;
+        }
+
+        event->setDropAction(Qt::MoveAction);
+        event->accept();
+        m_move(m_dragged.data(BlueprintIdRole).toString(), category.toStringList());
+    }
+
+private:
+    QVariant categoryAt(const QDropEvent* event) const
+    {
+        if (event->source() != this || !m_dragged.isValid()) return {};
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+        const auto* target = itemAt(event->pos());
+#else
+        const auto* target = itemAt(event->position().toPoint());
+#endif
+        const auto category = target ? target->data(0, CategoryPathRole) : QVariant{};
+        return category == m_dragged.parent().data(CategoryPathRole) ? QVariant{} : category;
+    }
+
+    Move m_move;
+    QPersistentModelIndex m_dragged;
+};
+
 bool
 isCurrent(const GtProject* project)
 {
@@ -65,7 +159,9 @@ gt::blueprints::instanceOrigin(const GtTask& task)
 
 Page::Page()
     : m_search(new QLineEdit(this)),
-      m_tree(new QTreeWidget(this)),
+      m_tree(new BlueprintTree(this, [this](const QString& id, const QStringList& category) {
+          moveBlueprint(id, category);
+      })),
       m_rename(new QAction(tr("Rename"), m_tree)),
       m_status(new QLabel(this)),
       m_instance(new QPushButton(tr("Create Instance…"), this)),
@@ -137,8 +233,9 @@ Page::Page()
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this,
             [this](const QPoint& pos) {
         auto* item = m_tree->itemAt(pos);
-        if (!item || !item->data(0, Qt::UserRole).isValid()) return;
+        if (!item) return;
         m_tree->setCurrentItem(item);
+        if (!m_rename->isEnabled()) return;
         QMenu context(m_tree);
         context.addAction(m_rename);
         context.exec(m_tree->viewport()->mapToGlobal(pos));
@@ -146,7 +243,7 @@ Page::Page()
     connect(m_tree, &QTreeWidget::itemChanged, this, &Page::renameItem);
     connect(m_tree, &QTreeWidget::currentItemChanged, this, &Page::updateActions);
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
-        if (item->data(0, Qt::UserRole).isValid() && m_instance->isEnabled())
+        if (item->data(0, BlueprintIdRole).isValid() && m_instance->isEnabled())
         {
             m_instance->click();
         }
@@ -203,7 +300,7 @@ QString
 Page::selectedDefinition() const
 {
     const auto* item = m_tree->currentItem();
-    return item ? item->data(0, Qt::UserRole).toString() : QString{};
+    return item ? item->data(0, BlueprintIdRole).toString() : QString{};
 }
 
 void
@@ -226,6 +323,8 @@ void
 Page::refresh(const QString& preferredId)
 {
     const auto selection = preferredId.isEmpty() ? selectedDefinition() : preferredId;
+    const auto* current = m_tree->currentItem();
+    const auto categorySelection = current ? current->data(0, CategoryPathRole) : QVariant{};
     const QSignalBlocker blocker(m_tree);
     m_tree->clear();
 
@@ -242,51 +341,71 @@ Page::refresh(const QString& preferredId)
     const auto query = m_search->text().trimmed();
     QHash<QString, QTreeWidgetItem*> categories;
     QTreeWidgetItem* selected = nullptr;
+    QTreeWidgetItem* selectedCategory = nullptr;
+    bool hasResults = false;
     const auto folderIcon = gt::gui::icon::folder();
     const auto blueprintIcon = icon();
-    for (const auto& definition : data->definitions())
+    const auto definitions = data->definitions();
+    auto* root = m_tree->invisibleRootItem();
+    auto addFolder = [&](QTreeWidgetItem* parent, const QStringList& path,
+                         const QString& label) {
+        auto*& folder = categories[path.join(QLatin1Char('/'))];
+        if (!folder)
+        {
+            folder = new QTreeWidgetItem(parent, {label});
+            folder->setIcon(0, folderIcon);
+            folder->setData(0, CategoryPathRole, path);
+            auto flags = Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsDropEnabled;
+            if (!path.isEmpty()) flags |= Qt::ItemIsEditable;
+            else folder->setToolTip(0, tr("Drop a blueprint here to remove its category."));
+            folder->setFlags(flags);
+            if (categorySelection.isValid() && path == categorySelection.toStringList())
+            {
+                selectedCategory = folder;
+            }
+        }
+        return folder;
+    };
+    const auto uncategorized = tr("Uncategorized");
+    if (query.isEmpty() && !definitions.isEmpty()) addFolder(root, {}, uncategorized);
+    for (const auto& definition : definitions)
     {
-        QStringList category = definition.category.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-        for (auto& part : category) part = part.trimmed();
-        category.removeAll(QString{});
-        if (category.isEmpty()) category.append(tr("Uncategorized"));
+        const auto category = categoryPath(definition.category);
+        const auto categoryLabel = category.isEmpty() ? uncategorized
+                                                     : category.join(QStringLiteral(" / "));
         if (!query.isEmpty() &&
             !definition.name.contains(query, Qt::CaseInsensitive) &&
-            !category.join(QStringLiteral(" / ")).contains(query, Qt::CaseInsensitive) &&
+            !categoryLabel.contains(query, Qt::CaseInsensitive) &&
             !definition.description.contains(query, Qt::CaseInsensitive))
         {
             continue;
         }
 
-        auto* parent = m_tree->invisibleRootItem();
-        QString path;
+        auto* parent = category.isEmpty() ? addFolder(root, {}, uncategorized) : root;
+        QStringList path;
         for (const auto& part : category)
         {
-            path += QLatin1Char('/') + part;
-            auto*& folder = categories[path];
-            if (!folder)
-            {
-                folder = new QTreeWidgetItem(parent, {part});
-                folder->setIcon(0, folderIcon);
-                folder->setFlags(folder->flags() & ~Qt::ItemIsSelectable);
-            }
-            parent = folder;
+            path.append(part);
+            parent = addFolder(parent, path, part);
         }
 
         auto* item = new QTreeWidgetItem(parent, {definition.name});
         item->setIcon(0, blueprintIcon);
-        item->setFlags(item->flags() | Qt::ItemIsEditable);
-        item->setData(0, Qt::UserRole, definition.id);
+        item->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled |
+                       Qt::ItemIsDragEnabled | Qt::ItemIsEditable);
+        item->setData(0, BlueprintIdRole, definition.id);
+        hasResults = true;
         if (definition.id == selection) selected = item;
     }
     m_tree->sortItems(0, Qt::AscendingOrder);
     m_tree->expandAll();
-    auto* first = *QTreeWidgetItemIterator(m_tree, QTreeWidgetItemIterator::NoChildren);
-    m_tree->setCurrentItem(selected ? selected : first);
+    QTreeWidgetItemIterator first(m_tree, QTreeWidgetItemIterator::DragEnabled);
+    if (!selected) selected = selectedCategory ? selectedCategory : *first;
+    m_tree->setCurrentItem(selected);
 
     const auto unavailable = data->unavailableFiles();
     QStringList messages;
-    if (!first)
+    if (!hasResults)
     {
         messages.append(query.isEmpty()
             ? tr("Create a blueprint from a task or import a blueprint file.")
@@ -308,7 +427,8 @@ Page::updateActions()
     const auto* data = catalog();
     const auto definition = data ? data->definition(selectedDefinition()) : std::nullopt;
     const bool selected = definition.has_value();
-    m_rename->setEnabled(selected);
+    const auto* item = m_tree->currentItem();
+    m_rename->setEnabled(data && item && item->flags().testFlag(Qt::ItemIsEditable));
     m_instance->setEnabled(selected && data->canRecordOrigin());
     m_editable->setEnabled(selected);
     m_edit->setEnabled(selected);
@@ -600,14 +720,45 @@ void
 Page::renameItem(QTreeWidgetItem* item)
 {
     QPointer<Catalog> data(catalog());
-    if (!data || !item) return;
+    if (!data || !item || !item->flags().testFlag(Qt::ItemIsEditable)) return;
 
-    const auto id = item->data(0, Qt::UserRole).toString();
+    const auto id = item->data(0, BlueprintIdRole).toString();
+    const auto category = item->data(0, CategoryPathRole).toStringList();
+    const auto name = item->text(0).trimmed();
+    // Keep the tree item alive until the inline editor has committed its value.
+    if (!category.isEmpty())
+    {
+        if (item->text(0) == category.constLast()) return;
+
+        QTimer::singleShot(0, this, [this, data, category, name] {
+            if (!data || data != catalog()) return;
+
+            QString error;
+            auto command = gtApp->makeCommand(gtApp->currentProject(), tr("Rename blueprint category"));
+            const auto changed = data->renameCategory(category, name, error);
+            command.finalize();
+            if (!changed)
+            {
+                refresh();
+                if (!error.isEmpty()) showError(error);
+                return;
+            }
+
+            auto target = category;
+            target.last() = name;
+            for (QTreeWidgetItemIterator item(m_tree); *item; ++item)
+            {
+                if ((*item)->data(0, CategoryPathRole).toStringList() != target) continue;
+                m_tree->setCurrentItem(*item);
+                break;
+            }
+        });
+        return;
+    }
+
     const auto definition = data->definition(id);
     if (!definition || item->text(0) == definition->name) return;
 
-    const auto name = item->text(0).trimmed();
-    // Keep the tree item alive until the inline editor has committed its value.
     QTimer::singleShot(0, this, [this, data, id, name] {
         if (!data || data != catalog()) return;
         auto current = data->definition(id);
@@ -623,6 +774,16 @@ Page::renameItem(QTreeWidgetItem* item)
             refresh();
         }
     });
+}
+
+void
+Page::moveBlueprint(const QString& id, const QStringList& category)
+{
+    auto* data = catalog();
+    if (!data) return;
+
+    auto command = gtApp->makeCommand(gtApp->currentProject(), tr("Move blueprint"));
+    data->moveBlueprint(id, category);
 }
 
 void
