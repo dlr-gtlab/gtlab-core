@@ -16,11 +16,24 @@
 #include <QAbstractItemModel>
 #include <QPointer>
 
+#include <functional>
+
 class GtObject;
 class GtPropertyCategoryItem;
 class GtAbstractPropertyItem;
 class GtAbstractProperty;
 class GtPropertyStructContainer;
+
+/** Describes a row backed by a property on an existing object. */
+struct GtPropertySelection
+{
+    GtObject* owner;
+    GtAbstractProperty* property;
+    QString name;
+    QString description;
+    QString group;
+    std::function<bool()> canEdit;
+};
 
 /**
  * @brief The GtPropertyModel class
@@ -133,6 +146,9 @@ public:
 
     /** Shows a single existing property of obj using the registered item. */
     void setProperty(GtObject* obj, GtAbstractProperty* property);
+
+    /** Displays selected properties, including properties of child objects. */
+    void setProperties(GtObject* obj, const QList<GtPropertySelection>& selection);
 
     /**
      * @brief Sets new object to display the property structure for. Here only
@@ -265,6 +281,7 @@ private:
      * @param prop
      */
     void addProperty(GtAbstractProperty* prop);
+    GtAbstractPropertyItem* addProperty(GtAbstractProperty* prop, const QString& category);
 
     /**
      * @brief filteredCategories

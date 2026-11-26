@@ -52,9 +52,7 @@ public:
         gt::gui::registerProcessTaskPresentation(this, {
             tr("Blueprint Instance"),
             [](const GtTask& task) { return instanceOrigin(task).has_value(); },
-            [this](GtTask& task, QWidget* parent) {
-                return m_page ? m_page->createInstanceProperties(task, parent) : nullptr;
-            },
+            &instanceProperties,
             [this](GtTask& task) { if (m_page) m_page->configure(&task); }
         });
 
@@ -83,13 +81,11 @@ public:
         });
         gt::gui::registerProcessContextAction(this, std::move(inspect));
 
-        GtObjectUIAction add(tr("Blueprint…"), [this](GtObject* target) {
-            if (m_page) m_page->chooseBlueprint(qobject_cast<GtTaskGroup*>(target));
-        });
-        add.setVisibilityMethod([this](GtObject* target) {
-            return qobject_cast<GtTaskGroup*>(target) && m_page && m_page->hasDefinitions();
-        });
-        gt::gui::registerProcessAddAction(this, std::move(add));
+        gt::gui::registerProcessTaskChoices(this, tr("From Blueprint"),
+            [this](GtTaskGroup& group) {
+                return m_page ? m_page->taskChoices(group)
+                              : QList<gt::gui::ProcessTaskChoice>{};
+            });
     }
 
 private:

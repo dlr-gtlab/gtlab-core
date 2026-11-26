@@ -10,6 +10,7 @@
 #include "gt_gui_exports.h"
 #include "gt_object.h"
 #include "gt_objectuiaction.h"
+#include "gt_propertymodel.h"
 
 #include <QIcon>
 #include <QList>
@@ -19,6 +20,7 @@
 #include <optional>
 
 class GtTask;
+class GtTaskGroup;
 
 /**
  * @brief An additional view contributed to the Process Dock by a GUI module.
@@ -68,15 +70,35 @@ namespace gt::gui
 
 using ProcessDockPageFactory = std::function<GtProcessDockPage*()>;
 
+struct ProcessTaskChoice
+{
+    QString name;
+    std::function<void()> create;
+};
+
+struct ProcessTaskChoices
+{
+    QString title;
+    QList<ProcessTaskChoice> choices;
+};
+
+/** Supplies a group of task choices to the Add menu and the task wizard. */
+GT_GUI_EXPORT void registerProcessTaskChoices(
+    QObject* owner, QString title,
+    std::function<QList<ProcessTaskChoice>(GtTaskGroup&)> choices);
+
+/** Resolves the available choices for the active task group. */
+GT_GUI_EXPORT QList<ProcessTaskChoices> processTaskChoices(GtTaskGroup* group);
+
 /** Presentation for a runnable task that uses a module-owned interface.
- * The process tree presents the task as a leaf and uses the module's
- * properties widget and configuration action for that task.
+ * The process tree presents the task as a leaf. The regular Properties Dock
+ * edits the selected properties supplied by the module.
  */
 struct ProcessTaskPresentation
 {
     QString typeName;
     std::function<bool(const GtTask&)> matches;
-    std::function<QWidget*(GtTask&, QWidget*)> createProperties;
+    std::function<QList<GtPropertySelection>(GtTask&)> properties;
     std::function<void(GtTask&)> configure;
 };
 

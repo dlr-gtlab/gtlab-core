@@ -16,6 +16,7 @@
 #include <QPointer>
 
 class GtPropertyModel;
+struct GtPropertySelection;
 class GtAbstractProperty;
 class GtTreeFilterModel;
 class GtObject;
@@ -72,6 +73,9 @@ public:
 
     /** Shows a single actual property using its regular value editor. */
     void setProperty(GtObject* obj, GtAbstractProperty* property);
+
+    /** Shows selected properties in the standard property table. */
+    void setProperties(GtObject* obj, const QList<GtPropertySelection>& selection);
 
     /**
      * @brief setObject

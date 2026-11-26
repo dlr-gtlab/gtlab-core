@@ -15,13 +15,16 @@
 
 class GtProject;
 class GtTaskGroup;
+class QAction;
 class QLabel;
 class QListWidget;
+class QListWidgetItem;
 class QPushButton;
 
 namespace gt::blueprints
 {
 std::optional<Origin> instanceOrigin(const GtTask& task);
+QList<GtPropertySelection> instanceProperties(GtTask& task);
 
 class Page : public GtProcessDockPage
 {
@@ -34,12 +37,10 @@ public:
     QString title() const override;
     bool canCreateFrom(GtTask* source) const;
     bool canConfigure(GtTask* task) const;
-    bool hasDefinitions() const;
     void createFromTask(GtTask* source);
-    void chooseBlueprint(GtTaskGroup* group);
+    QList<gt::gui::ProcessTaskChoice> taskChoices(GtTaskGroup& group);
     void configure(GtTask* task);
     void inspect(GtTask* task);
-    QWidget* createInstanceProperties(GtTask& task, QWidget* parent);
 
 private:
     Catalog* catalog() const;
@@ -49,6 +50,7 @@ private:
     void refresh();
     void updateActions();
     void createTask(const QString& id, GtTaskGroup* group, bool editable);
+    void renameItem(QListWidgetItem* item);
     void editSelected();
     void deleteSelected();
     void importBlueprint();
@@ -57,6 +59,7 @@ private:
 
     QPointer<Catalog> m_catalog;
     QListWidget* m_list;
+    QAction* m_rename;
     QLabel* m_status;
     QPushButton* m_instance;
     QPushButton* m_editable;

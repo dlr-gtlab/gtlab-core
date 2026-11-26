@@ -44,13 +44,11 @@ QString GtPropertyCategoryItem::displayName() const
     return m_id.mid(startIndex, stopIndex - startIndex);
 }
 
-void
+GtAbstractPropertyItem*
 GtPropertyCategoryItem::addPropertyItem(GtAbstractProperty* property)
 {
-    if (property)
-    {
-        gtPropertyItemFactory->newItem(property, m_scope, m_model, this);
-    }
+    return property ? gtPropertyItemFactory->newItem(property, m_scope, m_model, this)
+                    : nullptr;
 }
 
 void

@@ -8,16 +8,17 @@
 
 #include "gt_processdockextensions.h"
 #include "internal/gt_processdockextensions_p.h"
+#include "gt_intproperty.h"
 #include "gt_objectmodel.h"
 #include "gt_processcomponentmodel.h"
 #include "gt_processfiltermodel.h"
+#include "gt_propertymodel.h"
 #include "gt_task.h"
 #include "gt_taskgroup.h"
 
 #include <QAction>
 #include <QComboBox>
 #include <QDockWidget>
-#include <QLabel>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMetaObject>
@@ -65,23 +66,40 @@ makeInvokableAction(const QString& name,
 
 TEST(ProcessDockExtensions, presentsManagedTasksAsLeavesWithTheirOwnProperties)
 {
+    class CalculatorTask : public GtTask
+    {
+    public:
+        CalculatorTask()
+        {
+            registerProperty(publicValue);
+            registerProperty(internalValue);
+        }
+
+        GtIntProperty publicValue{QStringLiteral("value"), QStringLiteral("Value")};
+        GtIntProperty internalValue{QStringLiteral("internal"), QStringLiteral("Internal")};
+    };
+
     GtTaskGroup group;
     auto* instance = new GtTask;
     auto* ordinary = new GtTask;
+    auto* nested = new CalculatorTask;
     instance->setObjectName(QStringLiteral("Instance"));
     ordinary->setObjectName(QStringLiteral("Ordinary"));
     ASSERT_TRUE(group.appendChild(instance));
     ASSERT_TRUE(group.appendChild(ordinary));
-    ASSERT_TRUE(instance->appendChild(new GtTask));
+    ASSERT_TRUE(instance->appendChild(nested));
     ASSERT_TRUE(ordinary->appendChild(new GtTask));
 
     bool configured = false;
+    bool editable = true;
     QObject module;
     gt::gui::registerProcessTaskPresentation(&module, {
         QStringLiteral("Blueprint Instance"),
         [instance](const GtTask& task) { return &task == instance; },
-        [](GtTask&, QWidget* parent) -> QWidget* {
-            return new QLabel(QStringLiteral("Public input"), parent);
+        [nested, &editable](GtTask&) -> QList<GtPropertySelection> {
+            return {{nested, &nested->publicValue, QStringLiteral("Public input"),
+                     QStringLiteral("Public help"), QStringLiteral("Inputs"),
+                     [&editable] { return editable; }}};
         },
         [&configured](GtTask&) { configured = true; }
     });
@@ -108,12 +126,51 @@ TEST(ProcessDockExtensions, presentsManagedTasksAsLeavesWithTheirOwnProperties)
     const auto presentation = gt::gui::processTaskPresentation(instance);
     ASSERT_TRUE(presentation);
     EXPECT_FALSE(gt::gui::processTaskPresentation(ordinary));
-    QWidget parent;
-    const auto* properties = qobject_cast<QLabel*>(presentation->createProperties(*instance, &parent));
-    ASSERT_NE(properties, nullptr);
-    EXPECT_EQ(properties->text(), QStringLiteral("Public input"));
+    GtPropertyModel properties(&group);
+    properties.setProperties(instance, presentation->properties(*instance));
+    ASSERT_EQ(properties.rowCount(), 1);
+    const auto category = properties.index(0, 0);
+    ASSERT_EQ(properties.rowCount(category), 1);
+    const auto label = properties.index(0, 0, category);
+    const auto value = properties.index(0, 2, category);
+    EXPECT_EQ(label.data().toString(), QStringLiteral("Public input"));
+    EXPECT_EQ(label.data(Qt::ToolTipRole).toString(), QStringLiteral("Public help"));
+    EXPECT_TRUE(properties.setData(value, 21));
+    EXPECT_EQ(nested->publicValue.getVal(), 21);
+    EXPECT_EQ(nested->internalValue.getVal(), 0);
+    editable = false;
+    EXPECT_FALSE(properties.flags(value).testFlag(Qt::ItemIsEditable));
+    EXPECT_FALSE(properties.setData(value, 22));
+    EXPECT_EQ(nested->publicValue.getVal(), 21);
+
     presentation->configure(*instance);
     EXPECT_TRUE(configured);
+}
+
+TEST(ProcessDockExtensions, taskChoicesUseTheRequestedGroupAndExpireWithTheirOwner)
+{
+    GtTaskGroup group;
+    auto owner = std::make_unique<QObject>();
+    GtTaskGroup* chosen = nullptr;
+    gt::gui::registerProcessTaskChoices(owner.get(), QStringLiteral("From Blueprint"),
+        [&chosen](GtTaskGroup& target) {
+            return QList<gt::gui::ProcessTaskChoice>{{QStringLiteral("Compressor"),
+                [&chosen, &target] { chosen = &target; }}};
+        });
+
+    auto available = gt::gui::processTaskChoices(&group);
+    ASSERT_EQ(available.size(), 1);
+    EXPECT_EQ(available.front().title, QStringLiteral("From Blueprint"));
+    ASSERT_EQ(available.front().choices.size(), 1);
+    EXPECT_EQ(available.front().choices.front().name, QStringLiteral("Compressor"));
+    available.front().choices.front().create();
+    EXPECT_EQ(chosen, &group);
+
+    owner.reset();
+    chosen = nullptr;
+    available.front().choices.front().create();
+    EXPECT_EQ(chosen, nullptr);
+    EXPECT_TRUE(gt::gui::processTaskChoices(&group).isEmpty());
 }
 
 TEST(ProcessDockExtensions, createsAndActivatesRegisteredPage)

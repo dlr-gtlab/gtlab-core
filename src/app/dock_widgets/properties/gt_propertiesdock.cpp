@@ -137,14 +137,6 @@ GtPropertiesDock::objectSelected(GtObject* obj)
         this->setUpdatesEnabled(true);
     });
 
-    if (m_customProperties)
-    {
-        m_mainLayout->removeWidget(m_customProperties);
-        m_customProperties->hide();
-        m_customProperties->deleteLater();
-        m_customProperties = nullptr;
-    }
-
     const auto presentation = gt::gui::processTaskPresentation(obj);
 
     // clear tab
@@ -158,38 +150,39 @@ GtPropertiesDock::objectSelected(GtObject* obj)
         tmpWid->deleteLater();
     }
 
-    m_treeView->setObject(presentation ? nullptr : obj, !presentation);
-    m_treeView->setVisible(!presentation);
-    m_search->setVisible(!presentation);
+    if (presentation)
+    {
+        m_treeView->setScope(obj->findParent<GtProject*>());
+        m_treeView->setProperties(obj, presentation->properties(*static_cast<GtTask*>(obj)));
+    }
+    else
+    {
+        m_treeView->setObject(obj);
+    }
     m_tab->hide();
     m_processComponentSettingBtn->setVisible(false);
 
-    if (presentation)
-    {
-        m_customProperties = presentation->createProperties(
-            *static_cast<GtTask*>(obj), widget());
-        if (m_customProperties) m_mainLayout->addWidget(m_customProperties, 1);
-    }
-    else if (obj)
+    if (obj)
     {
         m_treeView->setScope(obj->findParent<GtProject*>());
 
         // move view to active layout
-        bool showTabWidget = !obj->propertyContainers().empty();
+        bool showTabWidget = !presentation && !obj->propertyContainers().empty();
         auto* activeLayout = showTabWidget ? m_tabLayout : m_mainLayout;
 
         int count = activeLayout->count();
         activeLayout->insertWidget(gt::clamp(count, 0, count - 2), m_treeView);
 
         // check for property container
-        for (GtPropertyStructContainer& c : obj->propertyContainers())
+        if (showTabWidget)
         {
-            // do not draw if hidden
-            if (c.getFlags() & GtPropertyStructContainer::Hidden) continue;
+            for (GtPropertyStructContainer& c : obj->propertyContainers())
+            {
+                if (c.getFlags() & GtPropertyStructContainer::Hidden) continue;
 
-            GtPropertyContainerWidget* wid = new GtPropertyContainerWidget(
-                        obj, c, m_tab);
-            m_tab->addTab(wid, c.name());
+                auto* wid = new GtPropertyContainerWidget(obj, c, m_tab);
+                m_tab->addTab(wid, c.name());
+            }
         }
 
         m_tab->setVisible(showTabWidget);

@@ -20,6 +20,9 @@ Create a blueprint
 4. Save the project. GTlab stores each definition as an individual
    ``.gtblueprint`` file in the project's ``blueprints/`` directory.
 
+To rename a definition, select it on the Blueprints page and press **F2**,
+or choose **Rename** from its context menu.
+
 To reuse an optimization with another object, expose the workflow's object
 link as an input. Use property connections to pass that link to other process
 elements that need it.
@@ -27,10 +30,14 @@ elements that need it.
 Use and share a blueprint
 -------------------------
 
-Choose **Create Instance…** on the Blueprints page and set the public inputs.
+Choose **From Blueprint** in the Process Dock's **Add** menu and select a
+definition. The same choices are available on the **Select Task** page of
+**New Task…**. You can also choose **Create Instance…** on the Blueprints page.
+Set the public inputs and confirm.
 The new **Blueprint Instance** appears as a single entry in the active task
-group. Selecting it shows its public inputs in the Properties dock. Double-click
-the entry or choose **Configure Blueprint Inputs…** to edit them. You can queue
+group. Select it to edit its public inputs directly in the standard Properties
+dock. Double-click the entry or choose **Configure Blueprint Inputs…** to open
+all its public inputs in a dialog. You can queue
 and run the instance in the usual way. **Inspect Blueprint Workflow…** opens a
 read-only view of the underlying workflow. Definition edits apply to future
 instances.

@@ -37,6 +37,15 @@ struct TaskPresentationRegistration
 
 Q_GLOBAL_STATIC(QList<TaskPresentationRegistration>, taskPresentations)
 
+struct TaskChoicesRegistration
+{
+    QPointer<QObject> owner;
+    QString title;
+    std::function<QList<gt::gui::ProcessTaskChoice>(GtTaskGroup&)> choices;
+};
+
+Q_GLOBAL_STATIC(QList<TaskChoicesRegistration>, taskChoices)
+
 QAction*
 actionBefore(QMenu& menu, int priority)
 {
@@ -104,12 +113,56 @@ contextActionRegistrations()
 } // namespace
 
 void
+gt::gui::registerProcessTaskChoices(
+    QObject* owner, QString title,
+    std::function<QList<ProcessTaskChoice>(GtTaskGroup&)> choices)
+{
+    auto* entries = taskChoices();
+    if (!entries || !owner || title.isEmpty() || !choices) return;
+
+    entries->append(TaskChoicesRegistration{owner, std::move(title), std::move(choices)});
+    QObject::connect(owner, &QObject::destroyed, [] {
+        if (auto* entries = taskChoices())
+        {
+            entries->erase(std::remove_if(entries->begin(), entries->end(),
+                [](const auto& entry) { return entry.owner.isNull(); }), entries->end());
+        }
+    });
+}
+
+QList<gt::gui::ProcessTaskChoices>
+gt::gui::processTaskChoices(GtTaskGroup* group)
+{
+    QList<ProcessTaskChoices> result;
+    const auto* entries = taskChoices();
+    if (!entries || !group) return result;
+
+    for (const auto& entry : *entries)
+    {
+        if (!entry.owner) continue;
+
+        ProcessTaskChoices available{entry.title, {}};
+        for (auto choice : entry.choices(*group))
+        {
+            if (choice.name.isEmpty() || !choice.create) continue;
+            available.choices.append(ProcessTaskChoice{
+                std::move(choice.name),
+                [owner = entry.owner, target = QPointer<GtTaskGroup>(group),
+                 create = std::move(choice.create)] {
+                    if (owner && target) create();
+                }});
+        }
+        if (!available.choices.isEmpty()) result.append(std::move(available));
+    }
+    return result;
+}
+void
 gt::gui::registerProcessTaskPresentation(QObject* owner,
                                         ProcessTaskPresentation presentation)
 {
     auto* entries = taskPresentations();
     if (!entries || !owner || presentation.typeName.isEmpty() ||
-        !presentation.matches || !presentation.createProperties ||
+        !presentation.matches || !presentation.properties ||
         !presentation.configure)
     {
         return;

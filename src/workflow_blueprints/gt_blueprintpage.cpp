@@ -9,7 +9,6 @@
 
 #include "gt_application.h"
 #include "gt_coredatamodel.h"
-#include "gt_objectlinkproperty.h"
 #include "gt_objectmemento.h"
 #include "gt_processdata.h"
 #include "gt_project.h"
@@ -18,19 +17,18 @@
 #include "gt_taskgroup.h"
 #include "gt_utilities.h"
 
+#include <QAction>
 #include <QFile>
 #include <QFileDialog>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QFormLayout>
-#include <QGroupBox>
 #include <QHBoxLayout>
-#include <QInputDialog>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QScrollArea>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -59,6 +57,7 @@ gt::blueprints::instanceOrigin(const GtTask& task)
 
 Page::Page()
     : m_list(new QListWidget(this)),
+      m_rename(new QAction(tr("Rename"), m_list)),
       m_status(new QLabel(this)),
       m_instance(new QPushButton(tr("Create Instance…"), this)),
       m_editable(new QPushButton(tr("Create Editable Task…"), this)),
@@ -81,6 +80,24 @@ Page::Page()
     layout->addLayout(files);
     layout->addWidget(m_delete);
 
+    m_list->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_list->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_rename->setShortcut(QKeySequence(Qt::Key_F2));
+    m_rename->setShortcutContext(Qt::WidgetShortcut);
+    m_list->addAction(m_rename);
+    connect(m_rename, &QAction::triggered, this, [this] {
+        if (auto* item = m_list->currentItem()) m_list->editItem(item);
+    });
+    connect(m_list, &QListWidget::customContextMenuRequested, this,
+            [this](const QPoint& pos) {
+        auto* item = m_list->itemAt(pos);
+        if (!item) return;
+        m_list->setCurrentItem(item);
+        QMenu menu(m_list);
+        menu.addAction(m_rename);
+        menu.exec(m_list->viewport()->mapToGlobal(pos));
+    });
+    connect(m_list, &QListWidget::itemChanged, this, &Page::renameItem);
     connect(m_list, &QListWidget::currentItemChanged, this, &Page::updateActions);
     connect(m_list, &QListWidget::itemDoubleClicked, this, [this] {
         if (m_instance->isEnabled()) m_instance->click();
@@ -172,6 +189,7 @@ Page::refresh()
     for (const auto& definition : data->definitions())
     {
         auto* item = new QListWidgetItem(definition.name, m_list);
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
         item->setData(Qt::UserRole, definition.id);
         if (definition.id == selection) m_list->setCurrentItem(item);
     }
@@ -186,6 +204,7 @@ Page::updateActions()
 {
     const auto* data = catalog();
     const bool selected = data && !selectedDefinition().isEmpty();
+    m_rename->setEnabled(selected);
     m_instance->setEnabled(selected && data->canRecordOrigin());
     m_editable->setEnabled(selected);
     m_edit->setEnabled(selected);
@@ -216,101 +235,26 @@ Page::canConfigure(GtTask* task) const
            instanceOrigin(*task).has_value();
 }
 
-QWidget*
-Page::createInstanceProperties(GtTask& task, QWidget* parent)
+QList<GtPropertySelection>
+gt::blueprints::instanceProperties(GtTask& task)
 {
-    auto* panel = new QWidget(parent);
-    auto* layout = new QVBoxLayout(panel);
     const auto origin = instanceOrigin(task);
-    if (!origin) return panel;
+    if (!origin) return {};
 
-    auto* source = new QLabel(tr("Blueprint: %1").arg(origin->name), panel);
-    source->setTextFormat(Qt::PlainText);
-    layout->addWidget(source);
-    auto* configureButton = new QPushButton(tr("Configure Blueprint Inputs…"), panel);
-    configureButton->setEnabled(canConfigure(&task));
-    QPointer<GtTask> guarded(&task);
-    connect(configureButton, &QPushButton::clicked, this, [this, guarded] {
-        if (guarded) configure(guarded);
-    });
-    connect(&task, &GtTask::stateChanged, configureButton,
-            [this, guarded, configureButton] {
-        configureButton->setEnabled(guarded && canConfigure(guarded));
-    });
-    layout->addWidget(configureButton);
-
-    auto* scroll = new QScrollArea(panel);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameStyle(QFrame::NoFrame);
-    auto* content = new QWidget;
-    auto* inputs = new QVBoxLayout(content);
-    auto* ungrouped = new QFormLayout;
-    inputs->addLayout(ungrouped);
-    QMap<QString, QFormLayout*> groups;
-
-    if (origin->inputs.isEmpty())
-    {
-        inputs->addWidget(new QLabel(tr("This blueprint has no public inputs."), content));
-    }
+    QList<GtPropertySelection> rows;
     for (const auto& input : origin->inputs)
     {
-        auto* form = ungrouped;
-        if (!input.group.isEmpty())
-        {
-            form = groups.value(input.group);
-            if (!form)
-            {
-                auto* group = new QGroupBox(input.group, content);
-                form = new QFormLayout(group);
-                groups.insert(input.group, form);
-                inputs->addWidget(group);
-            }
-        }
-
-        auto* label = new QLabel(input.name, content);
-        auto* value = new QLabel(content);
-        label->setTextFormat(Qt::PlainText);
-        label->setToolTip(input.description);
-        value->setTextFormat(Qt::PlainText);
-        value->setWordWrap(true);
-        form->addRow(label, value);
-
-        auto refreshValue = [guarded, input, value] {
-            if (!guarded) return;
-            const auto* property = resolve(*guarded, input);
-            if (!property)
-            {
-                value->setText(tr("Unavailable"));
-            }
-            else if (!property->isActive())
-            {
-                value->setText(tr("Inactive"));
-            }
-            else if (const auto* link = qobject_cast<const GtObjectLinkProperty*>(property))
-            {
-                const auto* target = link->linkedObject(guarded->findParent<GtProject*>());
-                value->setText(target ? target->objectName() : tr("Not set"));
-            }
-            else
-            {
-                value->setText(property->valueToVariant().toString());
-            }
-        };
-        refreshValue();
         auto* owner = task.getObjectByUuid(input.owner);
-        if (owner)
-        {
-            connect(owner, qOverload<GtObject*>(&GtObject::dataChanged),
-                    value, refreshValue);
-            connect(owner, qOverload<GtObject*, GtAbstractProperty*>(&GtObject::dataChanged),
-                    value, refreshValue);
-        }
-    }
+        auto* property = resolve(task, input);
+        if (!owner || !property) continue;
 
-    inputs->addStretch();
-    scroll->setWidget(content);
-    layout->addWidget(scroll, 1);
-    return panel;
+        rows.append(GtPropertySelection{
+            owner, property, input.name, input.description, input.group,
+            [guarded = QPointer<GtTask>(&task), input] {
+                return guarded && guarded->isReady() && isEligible(*guarded, input);
+            }});
+    }
+    return rows;
 }
 
 void
@@ -343,13 +287,6 @@ Page::inspect(GtTask* task)
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout.addWidget(buttons);
     dialog.exec();
-}
-
-bool
-Page::hasDefinitions() const
-{
-    const auto* data = catalog();
-    return data && data->canRecordOrigin() && !data->definitions().isEmpty();
 }
 
 void
@@ -398,14 +335,20 @@ Page::createFromTask(GtTask* source)
     emit activationRequested();
 }
 
-void
-Page::chooseBlueprint(GtTaskGroup* group)
+QList<gt::gui::ProcessTaskChoice>
+Page::taskChoices(GtTaskGroup& group)
 {
-    if (!group || group != currentGroup() || !hasDefinitions()) return;
+    const auto* data = catalog();
+    if (!data || !data->canRecordOrigin() || &group != currentGroup()) return {};
 
-    QPointer<GtTaskGroup> target(group);
-    const auto definitions = catalog()->definitions();
-    QStringList options;
+    QPointer<GtTaskGroup> target(&group);
+    auto definitions = data->definitions();
+    std::stable_sort(definitions.begin(), definitions.end(),
+        [](const Definition& first, const Definition& second) {
+            return QString::localeAwareCompare(first.name, second.name) < 0;
+        });
+
+    QList<gt::gui::ProcessTaskChoice> options;
     for (const auto& definition : definitions)
     {
         auto name = definition.name;
@@ -415,17 +358,13 @@ Page::chooseBlueprint(GtTaskGroup* group)
         {
             name += QStringLiteral(" (%1)").arg(definition.id);
         }
-        options.append(name);
+        options.append(gt::gui::ProcessTaskChoice{std::move(name),
+            [page = QPointer<Page>(this), target, id = definition.id] {
+                if (page && target) page->createTask(id, target, false);
+            }});
     }
 
-    bool accepted = false;
-    const auto selected = QInputDialog::getItem(this, title(), tr("Blueprint"),
-                                                options, 0, false, &accepted);
-    const auto index = options.indexOf(selected);
-    if (accepted && target && index >= 0)
-    {
-        createTask(definitions.at(index).id, target, false);
-    }
+    return options;
 }
 
 void
@@ -526,6 +465,35 @@ Page::configure(GtTask* task)
         }
         if (destination->isOptional()) destination->setActive(value->isActive());
     }
+}
+
+void
+Page::renameItem(QListWidgetItem* item)
+{
+    QPointer<Catalog> data(catalog());
+    if (!data || !item) return;
+
+    const auto id = item->data(Qt::UserRole).toString();
+    const auto definition = data->definition(id);
+    if (!definition || item->text() == definition->name) return;
+
+    const auto name = item->text().trimmed();
+    // Keep the list item alive until the inline editor has committed its value.
+    QTimer::singleShot(0, this, [this, data, id, name] {
+        if (!data || data != catalog()) return;
+        auto current = data->definition(id);
+        if (current && !name.isEmpty() && name != current->name)
+        {
+            current->name = name;
+            current->revision = newId();
+            auto command = gtApp->makeCommand(gtApp->currentProject(), tr("Rename blueprint"));
+            data->put(*current);
+        }
+        else
+        {
+            refresh();
+        }
+    });
 }
 
 void

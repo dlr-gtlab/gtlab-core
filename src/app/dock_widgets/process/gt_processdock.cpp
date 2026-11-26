@@ -90,6 +90,17 @@ useExtendedProcessExecutor()
     return gtApp->devMode() && gtApp->settings()->useExtendedProcessExecutor();
 }
 
+template <typename Callback>
+void addTaskChoices(QMenu& menu, const ProcessTaskChoices& group, Callback select)
+{
+    for (const auto& choice : group.choices)
+    {
+        auto* action = menu.addAction(choice.name);
+        QObject::connect(action, &QAction::triggered, &menu,
+                         [select, create = choice.create] { select(create); });
+    }
+}
+
 } // namespace
 
 class GtProcessDock::Impl
@@ -783,7 +794,30 @@ GtProcessDock::addTaskToParent(GtObject* parentObj)
     GtProcessWizard wizard(project.data(), &provider, this);
     wizard.resize(560, 500);
 
-    if (!wizard.exec() || guardedParent.isNull() || !project ||
+    std::function<void()> selectedTaskChoice;
+    if (auto* page = wizard.page(GtProcessWizard::startTaskPage))
+    {
+        for (const auto& group : gt::gui::processTaskChoices(m_impl->taskGroup))
+        {
+            auto* button = new QPushButton(group.title, page);
+            auto* choices = new QMenu(button);
+            addTaskChoices(*choices, group, [&](const std::function<void()>& create) {
+                selectedTaskChoice = create;
+                wizard.reject();
+            });
+            button->setMenu(choices);
+            page->layout()->addWidget(button);
+        }
+    }
+
+    const auto result = wizard.exec();
+    if (selectedTaskChoice)
+    {
+        selectedTaskChoice();
+        return;
+    }
+
+    if (!result || guardedParent.isNull() || !project ||
         project != gtApp->currentProject())
     {
         return;
@@ -1215,6 +1249,16 @@ GtProcessDock::makeAddMenu(QMenu& menu, GtObject* selectedComponent)
 
     gt::gui::detail::addProcessDockActionsToMenu(
         gt::gui::detail::processDockAddActions(), menu, insertionTarget.data());
+
+    const auto choices = gt::gui::processTaskChoices(rootTarget);
+    if (!choices.isEmpty()) menu.addSeparator();
+    for (const auto& group : choices)
+    {
+        auto* submenu = menu.addMenu(group.title);
+        addTaskChoices(*submenu, group, [](const std::function<void()>& create) {
+            create();
+        });
+    }
 }
 
 void
