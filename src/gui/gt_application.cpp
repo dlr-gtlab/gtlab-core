@@ -570,8 +570,11 @@ GtApplication::endCommand(const GtCommand& command)
         return;
     }
 
-    auto* changeCmd = new GtMementoChangeCommand(diff, m_d->m_commandId, root);
-    undoStack()->push(changeCmd);
+    if (diff.numberOfDiffSteps() != 0)
+    {
+        auto* changeCmd = new GtMementoChangeCommand(diff, m_d->m_commandId, root);
+        undoStack()->push(changeCmd);
+    }
 
     // cleanup
     m_d->m_commandRoot = nullptr;

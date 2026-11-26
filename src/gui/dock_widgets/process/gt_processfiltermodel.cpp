@@ -14,6 +14,7 @@
 #include "gt_taskgroup.h"
 
 #include "gt_processfiltermodel.h"
+#include "gt_processdockextensions.h"
 
 GtProcessFilterModel::GtProcessFilterModel(QObject* parent) :
     GtTreeFilterModel(parent)
@@ -25,6 +26,13 @@ bool
 GtProcessFilterModel::filterAcceptsRow(int source_row,
                                        const QModelIndex& source_parent) const
 {
+    if (source_parent.isValid() &&
+        gt::gui::processTaskPresentation(
+            static_cast<GtObject*>(source_parent.internalPointer())))
+    {
+        return false;
+    }
+
     return GtTreeFilterModel::filterAcceptsRow(source_row, source_parent,
                                                [](GtObject* obj)
     {

@@ -16,6 +16,7 @@
 #include <QSet>
 
 #include "gt_project.h"
+#include "gt_projectfileextensions_p.h"
 #include "gt_coredatamodel.h"
 #include "gt_processdata.h"
 #include "gt_projectprovider.h"
@@ -402,6 +403,34 @@ GtProject::createBackup(QString const& message) const
     return;
 }
 
+namespace
+{
+QStringList
+projectExtensionDirectories(const QDomElement& root)
+{
+    QStringList directories;
+    const auto container = root.firstChildElement(QStringLiteral("PROJECTFILES"));
+    for (auto entry = container.firstChildElement(QStringLiteral("DIRECTORY"));
+         !entry.isNull();
+         entry = entry.nextSiblingElement(QStringLiteral("DIRECTORY")))
+    {
+        const auto directory = entry.attribute(QStringLiteral("name"));
+        if (gt::detail::validProjectExtensionDirectory(directory))
+        {
+            directories.append(directory);
+        }
+    }
+    directories.removeDuplicates();
+    return directories;
+}
+
+QString
+extensionObjectName(const QString& directory)
+{
+    return QStringLiteral("Project files: ") + directory;
+}
+}
+
 GtProject::RestoreStatus
 GtProject::restoreBackupFiles(const QString& timeStamp)
 {
@@ -422,11 +451,21 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
         return S::ErrorNoBackupFound;
     }
 
-    static QRegularExpression projectModuleTasksRex(
-        R"(^[\w\s\-{}]+\.(gtlab|gtmod)$|^tasks\/[\w\s\-{}\/]+\.gttask$)");
+    auto directories =
+        projectExtensionDirectories(readProjectData(projectDir).documentElement());
+    directories.append(
+        projectExtensionDirectories(readProjectData(backupDir).documentElement()));
+    directories.removeDuplicates();
 
-    const auto projectFiles = gt::filesystem::directoryEntries(projectDir,
-                                                         true,
+    QString managedFiles = QStringLiteral(
+        R"(^[\w\s\-{}]+\.(gtlab|gtmod)$|^tasks\/[\w\s\-{}\/]+\.gttask$)");
+    for (const auto& directory : directories)
+    {
+        managedFiles += QStringLiteral("|^") +
+            QRegularExpression::escape(directory) + QStringLiteral("/.+$");
+    }
+    const QRegularExpression projectModuleTasksRex(managedFiles);
+    auto projectFiles = gt::filesystem::directoryEntries(projectDir, true,
                                                          projectModuleTasksRex);
 
     auto moveRelativePath = [](const QDir& srcDir,
@@ -438,49 +477,84 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
 
         QFileInfo dstInfo(dst);
         if (!QDir().mkpath(dstInfo.dir().absolutePath())) return false;
-        if (QFile::exists(dst) && !QFile::remove(dst)) return false;
-
         return QFile::rename(src, dst);
     };
 
-    // move outdated files to a temp dir
-    QTemporaryDir temp;
+    auto isLocal = [](const QDir& base, const QString& relative) {
+        QString path = base.absolutePath();
+        for (const auto& part : relative.split(QLatin1Char('/')))
+        {
+            if (part.isEmpty() || part == QStringLiteral(".") ||
+                part == QStringLiteral("..") || part.contains(QLatin1Char(':')))
+            {
+                return false;
+            }
+            path += QLatin1Char('/') + part;
+            if (QFileInfo(path).isSymLink()) return false;
+        }
+        return true;
+    };
 
+    QTemporaryDir temp(projectDir.filePath(QStringLiteral(".restore-XXXXXX")));
     if (!temp.isValid())
     {
         gtError() << "Failed to create temporary directory";
         return S::ErrorCopyFailed;
     }
 
-    QDir tempDir(temp.path());
-
-    auto stash = [&](const QString& rel) {
-        return moveRelativePath(projectDir, tempDir, rel);
-    };
-
-    auto restore = [&](const QString& rel) {
-        return moveRelativePath(tempDir, projectDir, rel);
-    };
-
-    // stash files, since the backup might fail
-    for (const auto& file : projectFiles)
-    {
-        if (!stash(file))
-        {
-            gtError().nospace().noquote() << "Failed to stash '" << file << "'";
-            // try to undo partial stash best-effort
-            for (const auto& f : projectFiles) restore(f);
-            return S::ErrorCopyFailed;
-        }
-    }
-
-    if (gt::project::copyProjectData(backupDir, projectDir,
-            gt::project::ForceOverwrite | gt::project::IgnoreBackupMd) !=
+    const QDir incoming(temp.filePath(QStringLiteral("incoming")));
+    const QDir originals(temp.filePath(QStringLiteral("originals")));
+    if (gt::project::copyProjectData(backupDir, incoming,
+                                     gt::project::IgnoreBackupMd) !=
         gt::filesystem::CopyStatus::Success)
     {
-        // restore project files since backup restored has failed
-        for (const auto& f : projectFiles) restore(f);
         return S::ErrorCopyFailed;
+    }
+
+    const auto incomingFiles = gt::filesystem::directoryEntries(incoming, true);
+    for (const auto& file : incomingFiles)
+    {
+        const QFileInfo destination(projectDir.filePath(file));
+        if (!isLocal(projectDir, file) || destination.isDir())
+        {
+            return S::ErrorCopyFailed;
+        }
+        if (destination.exists()) projectFiles.append(file);
+    }
+    projectFiles.removeDuplicates();
+
+    QStringList stashed;
+    QStringList installed;
+    auto rollback = [&]() {
+        bool restored = true;
+        for (const auto& file : installed)
+        {
+            if (!QFile::remove(projectDir.filePath(file))) restored = false;
+        }
+        for (const auto& file : stashed)
+        {
+            if (!moveRelativePath(originals, projectDir, file)) restored = false;
+        }
+        if (!restored)
+        {
+            temp.setAutoRemove(false);
+            gtError() << tr("Could not restore original files from %1.").arg(temp.path());
+        }
+        return S::ErrorCopyFailed;
+    };
+
+    for (const auto& file : projectFiles)
+    {
+        if (!isLocal(projectDir, file) || !moveRelativePath(projectDir, originals, file))
+        {
+            return rollback();
+        }
+        stashed.append(file);
+    }
+    for (const auto& file : incomingFiles)
+    {
+        if (!moveRelativePath(incoming, projectDir, file)) return rollback();
+        installed.append(file);
     }
 
     return S::Success;
@@ -634,6 +708,32 @@ GtProject::readProcessData()
     data->setDefault(true);
     data->read(path());
 
+    return data;
+}
+
+GtObjectList
+GtProject::readFileExtensionData()
+{
+    GtObjectList data;
+    for (const auto& extension : gt::detail::projectFileExtensions())
+    {
+        const QDir directory{QDir(path()).filePath(extension.directory)};
+        if (QFileInfo(directory.path()).isSymLink())
+        {
+            gtWarning() << tr("Ignoring symbolic link in project data")
+                        << directory.absolutePath();
+            continue;
+        }
+        auto object = extension.load(directory);
+        if (object)
+        {
+            object->setObjectName(extensionObjectName(extension.directory));
+            object->setDefault(true);
+            object->setUserHidden(true);
+            object->setFactory(gtObjectFactory);
+            data.append(object.release());
+        }
+    }
     return data;
 }
 
@@ -929,6 +1029,29 @@ GtProject::saveProjectOverallData()
 
     saveModuleMetaData(rootElement, document);
 
+    auto directories = projectExtensionDirectories(
+        readProjectData(pimpl->path).documentElement());
+    const auto extensions = gt::detail::projectFileExtensions();
+    for (const auto& extension : extensions)
+    {
+        if (findDirectChild<GtObject*>(extensionObjectName(extension.directory)))
+        {
+            directories.append(extension.directory);
+        }
+    }
+    directories.removeDuplicates();
+    if (!directories.isEmpty())
+    {
+        auto files = document.createElement(QStringLiteral("PROJECTFILES"));
+        for (const auto& directory : directories)
+        {
+            auto entry = document.createElement(QStringLiteral("DIRECTORY"));
+            entry.setAttribute(QStringLiteral("name"), directory);
+            files.appendChild(entry);
+        }
+        rootElement.appendChild(files);
+    }
+
     gt::xml::writeClassModuleMap(rootElement, document, pimpl->classModuleIds);
 
     if (!saveProcessData(rootElement, document))
@@ -942,7 +1065,25 @@ GtProject::saveProjectOverallData()
 
     QString filename = pimpl->path + QDir::separator() + mainFilename();
 
-    return saveProjectFiles(filename, document);
+    if (!saveProjectFiles(filename, document)) return false;
+
+    // Record managed directories before an extension creates or replaces files.
+    for (const auto& extension : extensions)
+    {
+        const auto* object =
+            findDirectChild<GtObject*>(extensionObjectName(extension.directory));
+        if (!object) continue;
+
+        const QDir directory{QDir(path()).filePath(extension.directory)};
+        if (QFileInfo(directory.path()).isSymLink() ||
+            !extension.save(*object, directory))
+        {
+            gtError() << tr("Could not save project directory")
+                      << directory.absolutePath();
+            return false;
+        }
+    }
+    return true;
 }
 
 bool

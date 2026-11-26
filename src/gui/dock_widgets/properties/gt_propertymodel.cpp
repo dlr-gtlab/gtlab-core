@@ -367,6 +367,8 @@ GtPropertyModel::setObject(GtObject* obj)
 {
     if (m_obj)
     {
+        disconnect(m_obj.data(), SIGNAL(dynamicPropertyStructureAboutToChange()),
+                   this, SLOT(resetObject()));
         disconnect(m_obj.data(), SIGNAL(destroyed(QObject*)), this,
                    SLOT(resetObject()));
         disconnect(m_obj.data(),
@@ -421,10 +423,27 @@ GtPropertyModel::setObject(GtObject* obj)
 }
 
 void
+GtPropertyModel::setProperty(GtObject* obj, GtAbstractProperty* property)
+{
+    setObject(nullptr);
+    if (!obj || !property) return;
+
+    beginResetModel();
+    m_obj = obj;
+    connect(obj, SIGNAL(destroyed(QObject*)), SLOT(resetObject()));
+    connect(obj, SIGNAL(dynamicPropertyStructureAboutToChange()),
+            SLOT(resetObject()));
+    addProperty(property);
+    endResetModel();
+}
+
+void
 GtPropertyModel::setObject(GtObject* obj, GtPropertyStructContainer& container)
 {
     if (m_obj)
     {
+        disconnect(m_obj.data(), SIGNAL(dynamicPropertyStructureAboutToChange()),
+                   this, SLOT(resetObject()));
         disconnect(m_obj.data(), SIGNAL(destroyed(QObject*)), this,
                    SLOT(resetObject()));
         disconnect(m_obj.data(),

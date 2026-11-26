@@ -8,12 +8,16 @@
 
 #include "gt_processdockextensions.h"
 #include "internal/gt_processdockextensions_p.h"
+#include "gt_objectmodel.h"
+#include "gt_processcomponentmodel.h"
+#include "gt_processfiltermodel.h"
 #include "gt_task.h"
 #include "gt_taskgroup.h"
 
 #include <QAction>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QLabel>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMetaObject>
@@ -58,6 +62,59 @@ makeInvokableAction(const QString& name,
 }
 
 } // namespace
+
+TEST(ProcessDockExtensions, presentsManagedTasksAsLeavesWithTheirOwnProperties)
+{
+    GtTaskGroup group;
+    auto* instance = new GtTask;
+    auto* ordinary = new GtTask;
+    instance->setObjectName(QStringLiteral("Instance"));
+    ordinary->setObjectName(QStringLiteral("Ordinary"));
+    ASSERT_TRUE(group.appendChild(instance));
+    ASSERT_TRUE(group.appendChild(ordinary));
+    ASSERT_TRUE(instance->appendChild(new GtTask));
+    ASSERT_TRUE(ordinary->appendChild(new GtTask));
+
+    bool configured = false;
+    QObject module;
+    gt::gui::registerProcessTaskPresentation(&module, {
+        QStringLiteral("Blueprint Instance"),
+        [instance](const GtTask& task) { return &task == instance; },
+        [](GtTask&, QWidget* parent) -> QWidget* {
+            return new QLabel(QStringLiteral("Public input"), parent);
+        },
+        [&configured](GtTask&) { configured = true; }
+    });
+
+    GtObjectModel source(&group);
+    GtProcessComponentModel components;
+    components.setSourceModel(&source);
+    GtProcessFilterModel filtered;
+    filtered.setSourceModel(&components);
+    auto indexFor = [&](GtObject* task) {
+        return filtered.mapFromSource(components.mapFromSource(source.indexFromObject(task)));
+    };
+
+    const auto managedRow = indexFor(instance);
+    const auto ordinaryRow = indexFor(ordinary);
+    ASSERT_TRUE(managedRow.isValid());
+    ASSERT_TRUE(ordinaryRow.isValid());
+    EXPECT_EQ(filtered.rowCount(managedRow), 0);
+    EXPECT_EQ(filtered.rowCount(ordinaryRow), 1);
+    EXPECT_FALSE(filtered.flags(managedRow).testFlag(Qt::ItemIsDropEnabled));
+    EXPECT_TRUE(managedRow.data().toString().contains(QStringLiteral("Blueprint Instance")));
+    EXPECT_EQ(gt::gui::detail::processAddTarget(instance, ordinary, &group), &group);
+
+    const auto presentation = gt::gui::processTaskPresentation(instance);
+    ASSERT_TRUE(presentation);
+    EXPECT_FALSE(gt::gui::processTaskPresentation(ordinary));
+    QWidget parent;
+    const auto* properties = qobject_cast<QLabel*>(presentation->createProperties(*instance, &parent));
+    ASSERT_NE(properties, nullptr);
+    EXPECT_EQ(properties->text(), QStringLiteral("Public input"));
+    presentation->configure(*instance);
+    EXPECT_TRUE(configured);
+}
 
 TEST(ProcessDockExtensions, createsAndActivatesRegisteredPage)
 {

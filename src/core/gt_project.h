@@ -362,6 +362,9 @@ private:
      */
     GtObject* readProcessData();
 
+    /** Loads data supplied by registered project file extensions. */
+    GtObjectList readFileExtensionData();
+
     /**
      * @brief readLabelData
      * @return

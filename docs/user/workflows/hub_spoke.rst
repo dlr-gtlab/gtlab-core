@@ -31,6 +31,7 @@ This concept can be visualized as a wheel: the hub contains the data, while the 
    hub-spoke/02_tasks_calculators
    hub-spoke/03_connection_editor
    hub-spoke/04_process_queue
+   hub-spoke/05_workflow_blueprints
 
 In a hub–spoke workflow, all process elements act on the **project data**, potentially modifying it one after another.
 

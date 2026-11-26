@@ -21,7 +21,9 @@
 #include "gt_treefiltermodel.h"
 #include "gt_application.h"
 #include "gt_processcomponentsettingsbutton.h"
+#include "gt_processdockextensions.h"
 #include "gt_project.h"
+#include "gt_task.h"
 
 #include "gt_logging.h"
 #include "gt_propertystructcontainer.h"
@@ -135,6 +137,16 @@ GtPropertiesDock::objectSelected(GtObject* obj)
         this->setUpdatesEnabled(true);
     });
 
+    if (m_customProperties)
+    {
+        m_mainLayout->removeWidget(m_customProperties);
+        m_customProperties->hide();
+        m_customProperties->deleteLater();
+        m_customProperties = nullptr;
+    }
+
+    const auto presentation = gt::gui::processTaskPresentation(obj);
+
     // clear tab
     while (m_tab->count() > 1)
     {
@@ -146,10 +158,19 @@ GtPropertiesDock::objectSelected(GtObject* obj)
         tmpWid->deleteLater();
     }
 
-    m_treeView->setObject(obj);
+    m_treeView->setObject(presentation ? nullptr : obj, !presentation);
+    m_treeView->setVisible(!presentation);
+    m_search->setVisible(!presentation);
+    m_tab->hide();
     m_processComponentSettingBtn->setVisible(false);
 
-    if (obj)
+    if (presentation)
+    {
+        m_customProperties = presentation->createProperties(
+            *static_cast<GtTask*>(obj), widget());
+        if (m_customProperties) m_mainLayout->addWidget(m_customProperties, 1);
+    }
+    else if (obj)
     {
         m_treeView->setScope(obj->findParent<GtProject*>());
 
@@ -193,7 +214,7 @@ GtPropertiesDock::objectSelected(GtObject* obj)
     }
 
     m_processComponentSettingBtn->setProcessComponent(
-        qobject_cast<GtProcessComponent*>(obj));
+        presentation ? nullptr : qobject_cast<GtProcessComponent*>(obj));
 
     if (m_processComponentSettingBtn->hasCustomWizard())
     {

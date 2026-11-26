@@ -37,6 +37,10 @@ struct PropertyConnectionAnalysis;
 [[nodiscard]] GT_CORE_EXPORT std::unique_ptr<GtTask> deepCopyTask(
     GtTask* taskOrig);
 
+/** Deep-copy a task and return its original-to-copy UUID mapping. */
+[[nodiscard]] GT_CORE_EXPORT std::unique_ptr<GtTask> deepCopyTask(
+    GtTask* taskOrig, GtObjectUUIDMap& uuidMap);
+
 /**
  * @brief In a copied task, the property connections are set to the new UUIDs of source/target with the mapping received
  * through GtObject::copy(GtObjectUUIDMap&)

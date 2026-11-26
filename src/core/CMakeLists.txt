@@ -102,6 +102,7 @@ set(headers
     gt_saveprojecthelper.h
     gt_session.h
     gt_project.h
+    gt_projectfileextension.h
     gt_projectsettings.h 
     settings/gt_settingsitem.h
     settings/gt_abstractsettings.h
@@ -135,6 +136,7 @@ set(hdr_private
   internal/gt_coreupgraderoutines.h
   internal/gt_platformspecifics.h
   internal/gt_projectio.h
+  gt_projectfileextensions_p.h
   internal/gt_sharedfunctionhandler.h
 )
 
@@ -227,6 +229,7 @@ set(sources
     gt_saveprojecthelper.cpp
     gt_session.cpp
     gt_project.cpp
+    gt_projectfileextension.cpp
     gt_projectsettings.cpp
     settings/gt_settingsitem.cpp
     settings/gt_abstractsettings.cpp

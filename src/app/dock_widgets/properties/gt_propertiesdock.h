@@ -68,6 +68,7 @@ private:
 
     /// Pointer to current object
     QPointer<GtObject> m_obj;
+    QPointer<QWidget> m_customProperties;
 
     /**
      * @brief resizeEvent - override of the event of QWidget:

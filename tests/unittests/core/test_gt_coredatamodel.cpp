@@ -17,6 +17,7 @@
 #include "gt_object.h"
 #include "gt_objectfactory.h"
 #include "gt_project.h"
+#include "gt_projectfileextension.h"
 #include "gt_projectprovider.h"
 #include "gt_label.h"
 #include "gt_labeldata.h"
@@ -30,6 +31,7 @@
 #include "gt_testhelper.h"
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QFileInfo>
 #include <QUuid>
 #include <QIdentityProxyModel>
@@ -273,6 +275,45 @@ TEST_F(ProjectLifecycleTest, opensClosesAndSwitchesProjects)
     EXPECT_TRUE(gtDataModel->closeProject(second));
     EXPECT_FALSE(second->isOpen());
     EXPECT_EQ(gtDataModel->currentProject(), nullptr);
+}
+
+TEST_F(ProjectLifecycleTest, RestoresRegisteredFilesAndReportsFailedSaves)
+{
+    QObject owner;
+    bool fail = false;
+    ASSERT_TRUE(gt::registerProjectFileExtension(&owner, {
+        QStringLiteral("project-extension-test"),
+        [](const QDir&) { return std::make_unique<GtObject>(); },
+        [&](const GtObject&, const QDir& directory) {
+            if (fail) return false;
+            if (!QDir().mkpath(directory.path())) return false;
+            QFile file(directory.filePath(QStringLiteral("original.dat")));
+            return file.open(QIODevice::WriteOnly) && file.write("original") == 8;
+        }}));
+
+    auto* project = createProject(QStringLiteral("File Extension"));
+    ASSERT_NE(project, nullptr);
+    ASSERT_TRUE(gtDataModel->newProject(project, false));
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    fail = true;
+    EXPECT_FALSE(gtDataModel->saveProject(project));
+    fail = false;
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    project->createBackup(QStringLiteral("Before adding another file"));
+
+    const QDir data(QDir(project->path()).filePath(QStringLiteral("project-extension-test")));
+    ASSERT_TRUE(QFile::exists(data.filePath(QStringLiteral("original.dat"))));
+    QFile added(data.filePath(QStringLiteral("added.dat")));
+    ASSERT_TRUE(added.open(QIODevice::WriteOnly));
+    added.close();
+
+    const auto backups = QDir(gt::project::backupDirPath(*project))
+        .entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    ASSERT_EQ(backups.size(), 1);
+    EXPECT_EQ(project->restoreBackupFiles(backups.front()),
+              GtProject::RestoreStatus::Success);
+    EXPECT_TRUE(QFile::exists(data.filePath(QStringLiteral("original.dat"))));
+    EXPECT_FALSE(added.exists());
 }
 
 TEST_F(ProjectLifecycleTest, appendChildUniqueTransfersOwnership)

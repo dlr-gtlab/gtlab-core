@@ -131,6 +131,9 @@ public:
      */
     void setObject(GtObject* obj);
 
+    /** Shows a single existing property of obj using the registered item. */
+    void setProperty(GtObject* obj, GtAbstractProperty* property);
+
     /**
      * @brief Sets new object to display the property structure for. Here only
      * for one property struct container.

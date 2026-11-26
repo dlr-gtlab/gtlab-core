@@ -30,6 +30,9 @@ endif()
 FILE (GLOB_RECURSE DM_SRCS datamodel/*.cpp datamodel/*.h datamodel/data/data.qrc)
 FILE (GLOB_RECURSE CAL_SRCS calculators/*.cpp calculators/*.h)
 FILE (GLOB_RECURSE CORE_SRCS core/*.cpp core/*.h)
+if (NOT TARGET GTlabWorkflowBlueprintModel)
+    list(FILTER CORE_SRCS EXCLUDE REGEX "/test_gt_workflowblueprint\\.cpp$")
+endif()
 FILE (GLOB_RECURSE TP_SRCS thirdparty/*.cpp thirdparty/*.h)
 FILE (GLOB_RECURSE EXP_SRCS exporter/*.cpp exporter/*.h)
 FILE (GLOB_RECURSE MDI_SRCS mdi/*.cpp mdi/*.h)
@@ -77,6 +80,9 @@ target_link_libraries(GTlabUnitTest PRIVATE
     gmock
     mpark::variant
 )
+if (TARGET GTlabWorkflowBlueprintModel)
+    target_link_libraries(GTlabUnitTest PRIVATE GTlabWorkflowBlueprintModel)
+endif()
 
 include(GoogleTest)
 gtest_discover_tests(GTlabUnitTest TEST_PREFIX "Core." DISCOVERY_MODE PRE_TEST)

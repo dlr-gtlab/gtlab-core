@@ -81,6 +81,18 @@ else()
             LABELS "SystemTest;Batch;Modules"
         )
 
+        if (TARGET WorkflowBlueprints)
+            add_test(
+                NAME SystemTest.WorkflowBlueprintsModule
+                COMMAND ${Python3_EXECUTABLE} -m pytest
+                        ${CMAKE_CURRENT_SOURCE_DIR}/workflow_blueprints/test_workflow_blueprints.py
+            )
+            set_tests_properties(SystemTest.WorkflowBlueprintsModule PROPERTIES
+                ENVIRONMENT "GTLAB_CONSOLE=$<TARGET_FILE:GTlabConsole>;GTLAB_BLUEPRINT_MODULE=$<TARGET_FILE:WorkflowBlueprints>;QT_QPA_PLATFORM=offscreen"
+                LABELS "SystemTest;Batch;Modules"
+            )
+        endif()
+
         set(GTLAB_SYSTEMTESTS_ENABLED TRUE PARENT_SCOPE)
     else()
         message(WARNING
@@ -101,3 +113,6 @@ add_custom_target(systemtests
         TestMdiInterface
         TestProcessInterface
 )
+if (TARGET WorkflowBlueprints)
+    add_dependencies(systemtests WorkflowBlueprints)
+endif()

@@ -23,7 +23,7 @@ dirEntriesImpl(const QDir& dir, const QString& prefix, bool recursive,  QStringL
         return;
     }
 
-    auto files = dir.entryList(QDir::Files);
+    auto files = dir.entryList(QDir::Files | QDir::NoSymLinks);
     std::transform(files.begin(), files.end(), files.begin(),
                    [&prefix](const QString& fname) {
         return prefix + fname;
@@ -33,7 +33,8 @@ dirEntriesImpl(const QDir& dir, const QString& prefix, bool recursive,  QStringL
 
     if (recursive)
     {
-        foreach (const QString& directoryName, dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        foreach (const QString& directoryName,
+                 dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks))
         {
             QDir subDir(dir.path() + "/" + directoryName);
             dirEntriesImpl(subDir, prefix + directoryName + "/", true, result);
@@ -75,7 +76,7 @@ gt::filesystem::copyDir(const QDir& originDirectory, const QDir& destinationDire
 
     if (!destinationDirectory.exists())
     {
-        destinationDirectory.mkpath(".");
+        if (!destinationDirectory.mkpath(".")) return CopyStatus::CannotWriteTarget;
     }
 
     auto files = directoryEntries(originDirectory, flags & Recursive, reFilter);
@@ -87,18 +88,16 @@ gt::filesystem::copyDir(const QDir& originDirectory, const QDir& destinationDire
         QFileInfo targetFileInfo(targetFileName);
 
         // qfile does not overwrite files
-        if (targetFileInfo.exists() && flags & OverwriteFiles)
+        if (targetFileInfo.exists())
         {
-            QFile(targetFileName).remove();
+            if (!(flags & OverwriteFiles)) continue;
+            if (!QFile::remove(targetFileName)) return CopyStatus::CannotWriteTarget;
         }
-
-        if (!targetFileInfo.exists() || flags & OverwriteFiles)
+        const auto subDir = targetFileInfo.dir();
+        if ((!subDir.exists() && !QDir().mkpath(subDir.absolutePath())) ||
+            !QFile::copy(originDirectory.filePath(fileName), targetFileName))
         {
-            auto subDir = targetFileInfo.dir();
-            if (!subDir.exists()) QDir().mkpath(subDir.absolutePath());
-
-            QFile::copy(originDirectory.path() + "/" + fileName,
-                        targetFileName);
+            return CopyStatus::CannotWriteTarget;
         }
     }
 

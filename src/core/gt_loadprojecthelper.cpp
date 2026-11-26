@@ -35,6 +35,7 @@ GtLoadProjectHelper::run()
 
     // process data
     m_objects.append(m_project->readProcessData());
+    m_objects.append(m_project->readFileExtensionData());
 
     // label data
     m_objects.append(m_project->readLabelData(moduleData));

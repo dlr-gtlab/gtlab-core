@@ -45,6 +45,7 @@ option(BUILD_WITH_HDF5 "Build with hdf5 support" ON)
 option(BUILD_UNITTESTS "Build the unit tests" OFF)
 option(BUILD_WITH_COVERAGE "Build with code coverage (linux only)" OFF)
 option(BUILD_TESTMODULES "Build the test modules" OFF)
+option(BUILD_WORKFLOW_BLUEPRINTS "Build the Workflow Blueprints module" OFF)
 
 if (BUILD_UNITTESTS OR BUILD_TESTMODULES)
     enable_testing()
@@ -104,6 +105,9 @@ add_subdirectory(src/core)
 add_subdirectory(src/batch)
 add_subdirectory(src/gui)
 add_subdirectory(src/app)
+if (BUILD_WORKFLOW_BLUEPRINTS)
+    add_subdirectory(src/workflow_blueprints)
+endif()
 
 add_subdirectory(docs)
 

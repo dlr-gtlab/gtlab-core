@@ -8,6 +8,7 @@
 #define GTPROCESSDOCKEXTENSIONS_H
 
 #include "gt_gui_exports.h"
+#include "gt_object.h"
 #include "gt_objectuiaction.h"
 
 #include <QIcon>
@@ -15,6 +16,9 @@
 #include <QWidget>
 
 #include <functional>
+#include <optional>
+
+class GtTask;
 
 /**
  * @brief An additional view contributed to the Process Dock by a GUI module.
@@ -54,12 +58,35 @@ public:
 signals:
     /** Emit this signal to make the Process Dock select this page. */
     void activationRequested();
+
+    /** Request selection of an inserted process element on the Processes page. */
+    void processSelectionRequested(GtObject* component);
 };
 
 namespace gt::gui
 {
 
 using ProcessDockPageFactory = std::function<GtProcessDockPage*()>;
+
+/** Presentation for a runnable task that uses a module-owned interface.
+ * The process tree presents the task as a leaf and uses the module's
+ * properties widget and configuration action for that task.
+ */
+struct ProcessTaskPresentation
+{
+    QString typeName;
+    std::function<bool(const GtTask&)> matches;
+    std::function<QWidget*(GtTask&, QWidget*)> createProperties;
+    std::function<void(GtTask&)> configure;
+};
+
+/** Register a task presentation before the Process Dock initializes. */
+GT_GUI_EXPORT void registerProcessTaskPresentation(
+    QObject* owner, ProcessTaskPresentation presentation);
+
+/** Returns the first registered presentation that matches a task. */
+GT_GUI_EXPORT std::optional<ProcessTaskPresentation>
+processTaskPresentation(const GtObject* object);
 
 /** Registers a factory for a Process Dock page.
      * @param owner QObject that owns the registration, usually the module

@@ -25,7 +25,12 @@ std::unique_ptr<GtTask>
 deepCopyTask(GtTask* taskOrig)
 {
     GtObjectUUIDMap uuidMap;
+    return deepCopyTask(taskOrig, uuidMap);
+}
 
+std::unique_ptr<GtTask>
+deepCopyTask(GtTask* taskOrig, GtObjectUUIDMap& uuidMap)
+{
     if (!taskOrig)
     {
         gtError() << "Task to copy is null";

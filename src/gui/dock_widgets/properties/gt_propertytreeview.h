@@ -16,6 +16,7 @@
 #include <QPointer>
 
 class GtPropertyModel;
+class GtAbstractProperty;
 class GtTreeFilterModel;
 class GtObject;
 class GtProject;
@@ -68,6 +69,9 @@ public:
      * @param obj
      */
     void setObject(GtObject* obj, bool processEvents = true);
+
+    /** Shows a single actual property using its regular value editor. */
+    void setProperty(GtObject* obj, GtAbstractProperty* property);
 
     /**
      * @brief setObject
