@@ -65,6 +65,8 @@ public:
         : QTreeWidget(parent), m_move(std::move(move))
     {
         setDragDropMode(QAbstractItemView::InternalMove);
+        // The whole category row is a target. Blueprints have no manual ordering.
+        setDragDropOverwriteMode(true);
         setDropIndicatorShown(true);
     }
 
@@ -99,20 +101,22 @@ protected:
     void dragMoveEvent(QDragMoveEvent* event) override
     {
         QTreeWidget::dragMoveEvent(event);
-        if (!categoryAt(event).isValid() || dropIndicatorPosition() != OnItem)
+        if (!categoryAt(event).isValid())
         {
             event->ignore();
+            return;
         }
+        event->setDropAction(Qt::MoveAction);
+        event->accept();
     }
 
     void dropEvent(QDropEvent* event) override
     {
         const auto category = categoryAt(event);
-        const bool accepted = category.isValid() && dropIndicatorPosition() == OnItem;
         stopAutoScroll();
         setState(NoState);
         viewport()->update();
-        if (!accepted)
+        if (!category.isValid())
         {
             event->ignore();
             return;
@@ -126,7 +130,11 @@ protected:
 private:
     QVariant categoryAt(const QDropEvent* event) const
     {
-        if (event->source() != this || !m_dragged.isValid()) return {};
+        if (event->source() != this || !m_dragged.isValid() ||
+            !(event->possibleActions() & Qt::MoveAction))
+        {
+            return {};
+        }
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
         const auto* target = itemAt(event->pos());
 #else
