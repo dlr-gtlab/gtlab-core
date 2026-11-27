@@ -273,6 +273,7 @@ gt::blueprints::eligibleInputs(GtTask& tree, GtObject& component)
     QList<Input> result;
     auto append = [&](GtAbstractProperty* property, const GtPropertyReference& reference) {
         if (!property || !isWritable(*property)) return;
+        if (gtObjectFactory->propertyTypeId(*property).isEmpty()) return;
         Input input{newId(), component.uuid(), reference.toString(),
                     property->objectName(), property->brief(), {}};
         if (input.name.isEmpty()) input.name = property->ident();

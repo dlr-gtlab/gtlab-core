@@ -7,6 +7,8 @@ add_library(GTlabWorkflowBlueprintModel STATIC
     gt_workflowblueprint.cpp
     gt_blueprintcatalog.h
     gt_blueprintcatalog.cpp
+    gt_blueprinttask.h
+    gt_blueprinttask.cpp
 )
 set_target_properties(GTlabWorkflowBlueprintModel PROPERTIES
     AUTOMOC ON

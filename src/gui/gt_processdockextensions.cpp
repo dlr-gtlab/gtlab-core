@@ -29,14 +29,6 @@
 namespace
 {
 
-struct TaskPresentationRegistration
-{
-    QPointer<QObject> owner;
-    gt::gui::ProcessTaskPresentation presentation;
-};
-
-Q_GLOBAL_STATIC(QList<TaskPresentationRegistration>, taskPresentations)
-
 struct TaskChoicesRegistration
 {
     QPointer<QObject> owner;
@@ -159,44 +151,6 @@ gt::gui::processTaskChoices(GtTaskGroup* group)
         if (!available.choices.isEmpty()) result.append(std::move(available));
     }
     return result;
-}
-void
-gt::gui::registerProcessTaskPresentation(QObject* owner,
-                                        ProcessTaskPresentation presentation)
-{
-    auto* entries = taskPresentations();
-    if (!entries || !owner || presentation.typeName.isEmpty() ||
-        !presentation.matches || !presentation.properties ||
-        !presentation.configure)
-    {
-        return;
-    }
-
-    entries->append(TaskPresentationRegistration{owner, std::move(presentation)});
-    QObject::connect(owner, &QObject::destroyed, [] {
-        if (auto* entries = taskPresentations())
-        {
-            entries->erase(std::remove_if(entries->begin(), entries->end(),
-                [](const auto& entry) { return entry.owner.isNull(); }), entries->end());
-        }
-    });
-}
-
-std::optional<gt::gui::ProcessTaskPresentation>
-gt::gui::processTaskPresentation(const GtObject* object)
-{
-    const auto* task = qobject_cast<const GtTask*>(object);
-    const auto* entries = taskPresentations();
-    if (!task || !entries) return std::nullopt;
-
-    for (const auto& entry : *entries)
-    {
-        if (entry.owner && entry.presentation.matches(*task))
-        {
-            return entry.presentation;
-        }
-    }
-    return std::nullopt;
 }
 
 void
@@ -326,8 +280,7 @@ gt::gui::detail::processAddTarget(GtObject* selectedComponent,
                                   GtTaskGroup* taskGroup)
 {
     GtObject* context = selectedComponent ? selectedComponent : selectedObject;
-    return qobject_cast<GtTask*>(context) && !processTaskPresentation(context)
-               ? context : taskGroup;
+    return qobject_cast<GtTask*>(context) ? context : taskGroup;
 }
 
 QList<QAction*>

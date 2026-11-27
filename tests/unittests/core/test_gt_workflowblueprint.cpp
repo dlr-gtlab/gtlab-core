@@ -7,13 +7,20 @@
 #include "test_gt_processtestclasses.h"
 
 #include "gt_blueprintcatalog.h"
+#include "gt_blueprinttask.h"
 #include "gt_workflowblueprint.h"
 
+#include "gt_intproperty.h"
 #include "gt_objectfactory.h"
+#include "gt_objectgroup.h"
 #include "gt_objectlinkproperty.h"
 #include "gt_objectmemento.h"
 #include "gt_propertyconnection.h"
+#include "gt_propertymodel.h"
+#include "gt_runnable.h"
 #include "gt_task.h"
+#include "gt_taskfactory.h"
+#include "gt_taskgroup.h"
 
 #include <QDir>
 #include <QFile>
@@ -33,10 +40,39 @@ public:
     Q_INVOKABLE BlueprintTestCalculator()
     {
         registerProperty(link);
+        registerProperty(value);
+    }
+
+    bool run() override
+    {
+        if (link.linkedObjectUUID().isEmpty()) return true;
+        auto* object = data<GtObject*>(link);
+        auto* result = object ? qobject_cast<GtIntProperty*>(object->findProperty("result")) : nullptr;
+        if (!result) return false;
+        result->setVal(value.getVal());
+        return true;
     }
 
     GtObjectLinkProperty link{QStringLiteral("compressor"), QStringLiteral("Compressor"),
-                              {}, this, {QStringLiteral("GtObject")}};
+                              {}, this, {QStringLiteral("GtObject"), QStringLiteral("GtObjectGroup")}};
+    GtIntProperty value{QStringLiteral("value"), QStringLiteral("Value")};
+};
+
+class BlueprintTestTask : public GtTask
+{
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE BlueprintTestTask() = default;
+
+    bool setUp() override
+    {
+        auto* source = findDirectChild<BlueprintTestCalculator*>();
+        if (!source) return false;
+        setProgress(42);
+        source->value.setVal(source->value.getVal() + 1);
+        return true;
+    }
 };
 }
 
@@ -262,6 +298,111 @@ TEST(TestWorkflowBlueprint, CopiesCustomTaskAndRebindsOnePortableInput)
     check(*secondTask, secondInputs.front(), secondCompressor.uuid());
     EXPECT_EQ(qobject_cast<GtObjectLinkProperty*>(resolve(*firstTask, firstInputs.front()))
                   ->linkedObjectUUID(), firstCompressor.uuid());
+}
+
+TEST(TestWorkflowBlueprint, RestoresDynamicInputsAndRunsConcreteWorkflow)
+{
+    using namespace gt::blueprints;
+    constexpr auto module = "UnitTest";
+    gtObjectFactory->registerClass(BlueprintTestTask::staticMetaObject, module);
+    auto taskData = GT_TASK_DATA(BlueprintTask);
+    taskData->id = QStringLiteral("Unit Test Blueprint Task");
+    ASSERT_TRUE(gtTaskFactory->registerTaskData(taskData, module));
+    if (!gtObjectFactory->knownClass(GT_CLASSNAME(BlueprintTestCalculator)))
+    {
+        gtObjectFactory->registerClass(BlueprintTestCalculator::staticMetaObject, module);
+    }
+
+    BlueprintTestTask original;
+    auto* first = new BlueprintTestCalculator;
+    auto* second = new BlueprintTestCalculator;
+    original.appendChild(first);
+    original.appendChild(second);
+    auto* connection = new GtPropertyConnection;
+    connection->setSourceUuid(first->uuid());
+    connection->setSourceProp(first->value.ident());
+    connection->setTargetUuid(second->uuid());
+    connection->setTargetProp(second->value.ident());
+    original.appendChild(connection);
+    connection->makeConnection();
+    ASSERT_TRUE(connection->isConnected());
+
+    const Input amount{newId(), first->uuid(), first->value.ident(),
+                       QStringLiteral("Input Value"), {}, QStringLiteral("Inputs")};
+    const Input target{newId(), second->uuid(), second->link.ident(),
+                       QStringLiteral("Target"), {}, QStringLiteral("Inputs")};
+    const Definition definition{newId(), newId(), QStringLiteral("Demo compressor"),
+                               original.toMemento().toByteArray(), {amount, target}, {}, {}};
+    QString error;
+    auto instance = BlueprintTask::create(definition, error);
+    ASSERT_TRUE(instance) << error.toStdString();
+    EXPECT_TRUE(instance->processComponents().isEmpty());
+    GtTask extraTask;
+    EXPECT_FALSE(instance->canAppendChild(&extraTask));
+
+    GtObjectGroup output;
+    ASSERT_TRUE(output.addDynamicProperty(std::make_unique<GtIntProperty>("result", "Result")));
+    ASSERT_TRUE(instance->findProperty(amount.id)->setValueFromVariant(21));
+    ASSERT_TRUE(instance->findProperty(target.id)->setValueFromVariant(output.uuid()));
+
+    QTemporaryDir storage;
+    ASSERT_TRUE(storage.isValid());
+    const auto groupId = QStringLiteral("blueprint-example");
+    GtTaskGroup savedGroup(groupId, true);
+    ASSERT_TRUE(savedGroup.appendChild(instance.release()));
+    ASSERT_TRUE(savedGroup.save(storage.path(), GtTaskGroup::USER));
+    GtTaskGroup reopenedGroup(groupId);
+    ASSERT_TRUE(reopenedGroup.read(storage.path(), GtTaskGroup::USER));
+    auto* restored = reopenedGroup.findDirectChild<BlueprintTask*>();
+    ASSERT_NE(restored, nullptr);
+    const auto* restoredLink = qobject_cast<GtObjectLinkProperty*>(restored->findProperty(target.id));
+    ASSERT_TRUE(restoredLink);
+    EXPECT_EQ(restoredLink->object(), restored);
+    EXPECT_EQ(restoredLink->linkedObjectUUID(), output.uuid());
+    EXPECT_EQ(restoredLink->allowedClasses(), second->link.allowedClasses());
+    EXPECT_EQ(restoredLink->objectName(), target.name);
+    EXPECT_EQ(restoredLink->categoryString(), target.group);
+    ASSERT_TRUE(restored->findProperty(amount.id));
+    EXPECT_EQ(restored->findProperty(amount.id)->valueToVariant().toInt(), 21);
+
+    GtPropertyModel properties(&reopenedGroup);
+    properties.setObject(restored);
+    const auto rowsFor = [&](const QString& text) {
+        return properties.match(properties.index(0, 0), Qt::DisplayRole, text, 1,
+                                Qt::MatchExactly | Qt::MatchRecursive);
+    };
+    EXPECT_EQ(rowsFor(amount.name).size(), 1);
+    EXPECT_EQ(rowsFor(target.name).size(), 1);
+    EXPECT_TRUE(rowsFor(QStringLiteral("Workflow snapshot")).isEmpty());
+
+    GtRunnable runnable(QString{});
+    runnable.appendSourceData(output.toMemento());
+    auto* runningTask = qobject_cast<BlueprintTask*>(restored->clone());
+    ASSERT_NE(runningTask, nullptr);
+    ASSERT_TRUE(runnable.appendProcessComponent(runningTask));
+    runnable.run();
+    ASSERT_TRUE(runnable.successful());
+    EXPECT_EQ(runningTask->currentState(), GtTask::FINISHED);
+    EXPECT_EQ(runningTask->currentProgress(), 42);
+    ASSERT_EQ(runnable.outputData().size(), 1);
+    auto resultData = runnable.outputData().constFirst();
+    auto result = resultData.restore_unique(gtObjectFactory);
+    ASSERT_TRUE(result);
+    ASSERT_TRUE(result->findProperty("result"));
+    EXPECT_EQ(result->findProperty("result")->valueToVariant().toInt(), 22);
+
+    GtRunnable interrupted(QString{});
+    interrupted.appendSourceData(output.toMemento());
+    auto* stoppedTask = qobject_cast<BlueprintTask*>(restored->clone());
+    ASSERT_NE(stoppedTask, nullptr);
+    ASSERT_TRUE(interrupted.appendProcessComponent(stoppedTask));
+    QObject::connect(stoppedTask, &GtProcessComponent::progressStateChanged, [&interrupted](int progress) {
+        if (progress == 42) interrupted.requestInterruption();
+    });
+    interrupted.run();
+    EXPECT_FALSE(interrupted.successful());
+    EXPECT_EQ(stoppedTask->currentState(), GtTask::TERMINATED);
+    EXPECT_TRUE(interrupted.outputData().isEmpty());
 }
 
 #include "test_gt_workflowblueprint.moc"

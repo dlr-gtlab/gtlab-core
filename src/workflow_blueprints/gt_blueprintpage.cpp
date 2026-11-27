@@ -6,6 +6,7 @@
 
 #include "gt_blueprintpage.h"
 #include "gt_blueprintdialogs.h"
+#include "gt_blueprinttask.h"
 
 #include "gt_application.h"
 #include "gt_coredatamodel.h"
@@ -153,16 +154,6 @@ isCurrent(const GtProject* project)
 {
     return project && project == gtApp->currentProject() && project->isOpen();
 }
-}
-
-std::optional<Origin>
-gt::blueprints::instanceOrigin(const GtTask& task)
-{
-    auto* project = task.findParent<GtProject*>();
-    if (!project) return std::nullopt;
-
-    auto* data = project->findDirectChild<Catalog*>();
-    return data ? data->origin(task.uuid()) : std::nullopt;
 }
 
 Page::Page()
@@ -437,7 +428,7 @@ Page::updateActions()
     const bool selected = definition.has_value();
     const auto* item = m_tree->currentItem();
     m_rename->setEnabled(data && item && item->flags().testFlag(Qt::ItemIsEditable));
-    m_instance->setEnabled(selected && data->canRecordOrigin());
+    m_instance->setEnabled(selected);
     m_editable->setEnabled(selected);
     m_edit->setEnabled(selected);
     m_delete->setEnabled(selected);
@@ -485,43 +476,25 @@ Page::canCreateFrom(GtTask* source) const
 {
     return catalog() && source && source->isReady() &&
            source->findParent<GtProject*>() == gtApp->currentProject() &&
-           !instanceOrigin(*source);
+           !qobject_cast<BlueprintTask*>(source);
 }
 
 bool
 Page::canConfigure(GtTask* task) const
 {
-    return catalog() && task && task->isReady() &&
-           task->findParent<GtProject*>() == gtApp->currentProject() &&
-           instanceOrigin(*task).has_value();
-}
-
-QList<GtPropertySelection>
-gt::blueprints::instanceProperties(GtTask& task)
-{
-    const auto origin = instanceOrigin(task);
-    if (!origin) return {};
-
-    QList<GtPropertySelection> rows;
-    for (const auto& input : origin->inputs)
-    {
-        auto* owner = task.getObjectByUuid(input.owner);
-        auto* property = resolve(task, input);
-        if (!owner || !property) continue;
-
-        rows.append(GtPropertySelection{
-            owner, property, input.name, input.description, input.group,
-            [guarded = QPointer<GtTask>(&task), input] {
-                return guarded && guarded->isReady() && isEligible(*guarded, input);
-            }});
-    }
-    return rows;
+    return qobject_cast<BlueprintTask*>(task) && task->isReady() &&
+           isCurrent(task->findParent<GtProject*>());
 }
 
 void
 Page::inspect(GtTask* task)
 {
-    if (!task || !instanceOrigin(*task)) return;
+    const auto* instance = qobject_cast<BlueprintTask*>(task);
+    if (!instance) return;
+    QString error;
+    const auto definition = instance->definition(error);
+    auto workflow = definition ? restore(*definition, error) : nullptr;
+    if (!workflow) return showError(error);
 
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Blueprint Workflow"));
@@ -540,7 +513,7 @@ Page::inspect(GtTask* task)
             self(self, *child, row);
         }
     };
-    append(append, *task, nullptr);
+    append(append, *workflow, nullptr);
     tree->expandAll();
     tree->resizeColumnToContents(0);
 
@@ -596,7 +569,7 @@ QList<gt::gui::ProcessTaskChoice>
 Page::taskChoices(GtTaskGroup& group)
 {
     const auto* data = catalog();
-    if (!data || !data->canRecordOrigin() || &group != currentGroup()) return {};
+    if (!data || &group != currentGroup()) return {};
 
     QPointer<GtTaskGroup> target(&group);
     auto definitions = data->definitions();
@@ -629,10 +602,6 @@ Page::createTask(const QString& id, GtTaskGroup* group, bool editable)
 {
     auto* data = catalog();
     if (!data || !group || group != currentGroup()) return;
-    if (!editable && !data->canRecordOrigin())
-    {
-        return showError(tr("The file recording blueprint origins is unavailable."));
-    }
     const auto definition = data->definition(id);
     if (!definition) return;
 
@@ -641,13 +610,23 @@ Page::createTask(const QString& id, GtTaskGroup* group, bool editable)
     QPointer<Catalog> guardedData(data);
     QString error;
     QList<Input> inputs;
-    auto task = instantiate(*definition, inputs, error);
-    if (!task) return showError(error);
-    if (!editable && !configureInputs(*task, inputs, *project,
-                                     tr("Create Instance from %1").arg(definition->name), {}, this))
+    std::unique_ptr<GtTask> task;
+    if (editable)
     {
-        return;
+        task = instantiate(*definition, inputs, error);
     }
+    else
+    {
+        auto instance = BlueprintTask::create(*definition, error);
+        if (!instance) return showError(error);
+        if (!configureInputs(*instance, *project,
+                             tr("Create Instance from %1").arg(definition->name), {}, this))
+        {
+            return;
+        }
+        task = std::move(instance);
+    }
+    if (!task) return showError(error);
 
     if (!target || !isCurrent(project) || target != currentGroup() ||
         !guardedData || guardedData != catalog())
@@ -662,13 +641,7 @@ Page::createTask(const QString& id, GtTaskGroup* group, bool editable)
         auto command = gtApp->makeCommand(project,
                                           editable ? tr("Create editable task")
                                                    : tr("Create blueprint instance"));
-        if (!editable)
-        {
-            guardedData->recordOrigin(uuid, {definition->id, definition->revision,
-                                              definition->name, inputs});
-        }
         index = gtDataModel->appendChild(std::move(task), target);
-        if (!index.isValid() && !editable) guardedData->removeOrigin(uuid);
     }
     if (!index.isValid()) return showError(tr("Could not insert the task."));
     if (auto* inserted = target->getObjectByUuid(uuid))
@@ -683,45 +656,23 @@ Page::configure(GtTask* task)
     if (!canConfigure(task)) return;
     QPointer<GtTask> guardedTask(task);
     QPointer<GtProject> project(gtApp->currentProject());
-    const auto origin = catalog()->origin(task->uuid());
-    auto staged = gt::unique_qobject_cast<GtTask>(std::unique_ptr<GtObject>(task->clone()));
+    auto staged = gt::unique_qobject_cast<BlueprintTask>(std::unique_ptr<GtObject>(task->clone()));
     if (!staged) return showError(tr("Could not prepare the task for configuration."));
 
-    const auto message = catalog()->definition(origin->definition)
-        ? tr("Blueprint: %1").arg(origin->name)
-        : tr("Blueprint: %1 (definition missing from project)").arg(origin->name);
-    if (!configureInputs(*staged, origin->inputs, *project,
-                         tr("Configure Blueprint Inputs"), message, this) ||
+    QString error;
+    const auto snapshot = staged->definition(error);
+    if (!snapshot) return showError(error);
+    if (!configureInputs(*staged, *project, tr("Configure Blueprint Inputs"),
+                         tr("Blueprint: %1").arg(snapshot->name), this) ||
         !isCurrent(project) || !guardedTask || !canConfigure(guardedTask))
     {
         return;
     }
 
-    auto* root = gt::utils::process::findRootTask(guardedTask);
-    for (const auto& input : origin->inputs)
-    {
-        if (!root || !isEligible(*root, input))
-        {
-            return showError(tr("Input %1 is no longer editable.").arg(input.name));
-        }
-    }
-
-    const auto before = guardedTask->toMemento();
+    const auto configured = staged->toMemento();
+    if (configured.toByteArray() == guardedTask->toMemento().toByteArray()) return;
     auto command = gtApp->makeCommand(guardedTask, tr("Configure blueprint inputs"));
-    for (const auto& input : origin->inputs)
-    {
-        auto* destination = resolve(*guardedTask, input);
-        auto* value = resolve(*staged, input);
-        if (!destination || !value ||
-            (destination->valueToVariant() != value->valueToVariant() &&
-             !destination->setValueFromVariant(value->valueToVariant(), {})))
-        {
-            guardedTask->fromMemento(before);
-            command.finalize();
-            return showError(tr("Could not set input %1.").arg(input.name));
-        }
-        if (destination->isOptional()) destination->setActive(value->isActive());
-    }
+    guardedTask->fromMemento(configured);
 }
 
 void

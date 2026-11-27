@@ -18,7 +18,9 @@ Create a blueprint
 3. Select the properties to expose. Set an input name, description and optional
    group in the interface editor. Add a blueprint description to explain what
    the workflow does. Enter a category such as ``Aerodynamics / Compressors``
-   to group related blueprints.
+   to group related blueprints. Inputs use property types that can be
+   restored dynamically, including text, Boolean, integer, double and object
+   links.
 4. Save the project. GTlab stores each definition as an individual
    ``.gtblueprint`` file in the project's ``blueprints/`` directory.
 
@@ -41,13 +43,13 @@ which inputs it exposes. Choose **Create Instance…** to use it.
 You can also choose **From Blueprint** in the Process Dock's **Add** menu or
 pick a blueprint from the **Blueprints** category under **New Task…**.
 Set the public inputs in the property table and confirm.
-The new **Blueprint Instance** appears as a single entry in the active task
-group. Select it to edit its public inputs directly in the standard Properties
-dock. Double-click the entry or choose **Configure Blueprint Inputs…** to open
-all its public inputs in a dialog. You can queue
-and run the instance in the usual way. **Inspect Blueprint Workflow…** opens a
-read-only view of the underlying workflow. Definition edits apply to future
-instances.
+The new **Blueprint Task** appears in the active task group. Select it to edit
+its public inputs directly in the standard Properties dock or choose
+**Configure Blueprint Inputs…** to edit them in a dialog. The task stores a
+snapshot of the workflow and restores it when it runs. Use **Inspect Blueprint
+Workflow…** to view the stored workflow. Definition edits apply to future
+instances. Running an instance requires the Workflow Blueprints module and
+the modules used by its stored workflow.
 
 In the **More** menu, use **Export Blueprint…** to share an individual file, then
 **Import Blueprint…** to add it to another project. In the target project,

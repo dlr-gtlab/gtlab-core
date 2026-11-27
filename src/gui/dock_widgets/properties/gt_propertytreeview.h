@@ -16,7 +16,6 @@
 #include <QPointer>
 
 class GtPropertyModel;
-struct GtPropertySelection;
 class GtTreeFilterModel;
 class GtObject;
 class GtProject;
@@ -69,9 +68,6 @@ public:
      * @param obj
      */
     void setObject(GtObject* obj, bool processEvents = true);
-
-    /** Shows selected properties in the standard property table. */
-    void setProperties(GtObject* obj, const QList<GtPropertySelection>& selection);
 
     /**
      * @brief setObject

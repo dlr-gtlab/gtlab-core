@@ -20,7 +20,6 @@
 #include "gt_calculatorfactory.h"
 #include "gt_datamodel.h"
 #include "gt_processfactory.h"
-#include "gt_processdockextensions.h"
 #include "gt_task.h"
 #include "gt_taskfactory.h"
 #include "gt_propertyconnectionfunctions.h"
@@ -78,10 +77,6 @@ GtProcessComponentModel::data(const QModelIndex& index, int role) const
                 return var.toString() + QStringLiteral(" (terminated)");
             }
 
-            if (const auto presentation = processTaskPresentation(pc))
-            {
-                return tr("%1 (%2)").arg(item->objectName(), presentation->typeName);
-            }
         }
         break;
 
@@ -412,8 +407,7 @@ GtProcessComponentModel::canDropMimeData(const QMimeData* data,
         return false;
     }
 
-    auto* parentObj = static_cast<GtObject*>(parent.internalPointer());
-    if (parent.column() > 0 || processTaskPresentation(parentObj))
+    if (parent.column() > 0)
     {
         return false;
     }
@@ -428,6 +422,10 @@ GtProcessComponentModel::canDropMimeData(const QMimeData* data,
         gtError() << tr("Could not restore object from mimedata!");
         return false;
     }
+
+    // get parent object
+    GtObject* parentObj = static_cast<GtObject*>(parent.internalPointer());
+    if (!parentObj || !parentObj->canAppendChild(obj.get())) return false;
 
     if (qobject_cast<GtCalculator*>(obj.get()))
     {
@@ -482,10 +480,7 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
     // get destination object
     GtObject* destinationObject = static_cast<GtObject*>
                                   (destinationIndex.internalPointer());
-    if (!destinationObject || processTaskPresentation(destinationObject))
-    {
-        return false;
-    }
+    if (!destinationObject) return false;
 
     // get task croup
     GtTaskGroup* taskGroup =
@@ -523,7 +518,7 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
     GtObject* droppedObject = taskGroup->getObjectByUuid(mimeDataUUID);
 
     // check object
-    if (!droppedObject || processTaskPresentation(droppedObject))
+    if (!droppedObject)
     {
         return false;
     }
@@ -533,6 +528,11 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
 
     // check parent object
     if (!droppedObjectParent)
+    {
+        return false;
+    }
+    if (destinationObject != droppedObjectParent &&
+        !destinationObject->canAppendChild(droppedObject))
     {
         return false;
     }
@@ -679,11 +679,6 @@ GtProcessComponentModel::flags(const QModelIndex& index) const
         defaultFlags = defaultFlags & ~Qt::ItemIsEditable;
     }
 
-    if (processTaskPresentation(object))
-    {
-        return defaultFlags & ~(Qt::ItemIsDropEnabled | Qt::ItemIsDragEnabled);
-    }
-
     // add drop enabled flag
     defaultFlags = defaultFlags | Qt::ItemIsDropEnabled;
 
@@ -700,11 +695,6 @@ GtProcessComponentModel::toolTip(GtObject* obj) const
     if (!obj)
     {
         return QString();
-    }
-
-    if (const auto presentation = processTaskPresentation(obj))
-    {
-        return presentation->typeName;
     }
 
     QString retval;

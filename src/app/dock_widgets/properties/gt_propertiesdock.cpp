@@ -21,9 +21,7 @@
 #include "gt_treefiltermodel.h"
 #include "gt_application.h"
 #include "gt_processcomponentsettingsbutton.h"
-#include "gt_processdockextensions.h"
 #include "gt_project.h"
-#include "gt_task.h"
 
 #include "gt_logging.h"
 #include "gt_propertystructcontainer.h"
@@ -137,8 +135,6 @@ GtPropertiesDock::objectSelected(GtObject* obj)
         this->setUpdatesEnabled(true);
     });
 
-    const auto presentation = gt::gui::processTaskPresentation(obj);
-
     // clear tab
     while (m_tab->count() > 1)
     {
@@ -150,16 +146,7 @@ GtPropertiesDock::objectSelected(GtObject* obj)
         tmpWid->deleteLater();
     }
 
-    if (presentation)
-    {
-        m_treeView->setScope(obj->findParent<GtProject*>());
-        m_treeView->setProperties(obj, presentation->properties(*static_cast<GtTask*>(obj)));
-    }
-    else
-    {
-        m_treeView->setObject(obj);
-    }
-    m_tab->hide();
+    m_treeView->setObject(obj);
     m_processComponentSettingBtn->setVisible(false);
 
     if (obj)
@@ -167,22 +154,21 @@ GtPropertiesDock::objectSelected(GtObject* obj)
         m_treeView->setScope(obj->findParent<GtProject*>());
 
         // move view to active layout
-        bool showTabWidget = !presentation && !obj->propertyContainers().empty();
+        bool showTabWidget = !obj->propertyContainers().empty();
         auto* activeLayout = showTabWidget ? m_tabLayout : m_mainLayout;
 
         int count = activeLayout->count();
         activeLayout->insertWidget(gt::clamp(count, 0, count - 2), m_treeView);
 
         // check for property container
-        if (showTabWidget)
+        for (GtPropertyStructContainer& c : obj->propertyContainers())
         {
-            for (GtPropertyStructContainer& c : obj->propertyContainers())
-            {
-                if (c.getFlags() & GtPropertyStructContainer::Hidden) continue;
+            // do not draw if hidden
+            if (c.getFlags() & GtPropertyStructContainer::Hidden) continue;
 
-                auto* wid = new GtPropertyContainerWidget(obj, c, m_tab);
-                m_tab->addTab(wid, c.name());
-            }
+            GtPropertyContainerWidget* wid = new GtPropertyContainerWidget(
+                        obj, c, m_tab);
+            m_tab->addTab(wid, c.name());
         }
 
         m_tab->setVisible(showTabWidget);
@@ -207,7 +193,7 @@ GtPropertiesDock::objectSelected(GtObject* obj)
     }
 
     m_processComponentSettingBtn->setProcessComponent(
-        presentation ? nullptr : qobject_cast<GtProcessComponent*>(obj));
+        qobject_cast<GtProcessComponent*>(obj));
 
     if (m_processComponentSettingBtn->hasCustomWizard())
     {

@@ -9,12 +9,7 @@
 #include "gt_processdockextensions.h"
 #include "internal/gt_processdockextensions_p.h"
 #include "gt_application.h"
-#include "gt_intproperty.h"
-#include "gt_objectmodel.h"
-#include "gt_processcomponentmodel.h"
-#include "gt_processfiltermodel.h"
 #include "gt_processwizard.h"
-#include "gt_propertymodel.h"
 #include "gt_task.h"
 #include "gt_taskgroup.h"
 #include "gt_taskprovider.h"
@@ -73,89 +68,6 @@ makeInvokableAction(const QString& name,
 }
 
 } // namespace
-
-TEST(ProcessDockExtensions, presentsManagedTasksAsLeavesWithTheirOwnProperties)
-{
-    class CalculatorTask : public GtTask
-    {
-    public:
-        CalculatorTask()
-        {
-            registerProperty(publicValue);
-            registerProperty(internalValue);
-        }
-
-        GtIntProperty publicValue{QStringLiteral("value"), QStringLiteral("Value")};
-        GtIntProperty internalValue{QStringLiteral("internal"), QStringLiteral("Internal")};
-    };
-
-    GtTaskGroup group;
-    auto* instance = new GtTask;
-    auto* ordinary = new GtTask;
-    auto* nested = new CalculatorTask;
-    instance->setObjectName(QStringLiteral("Instance"));
-    ordinary->setObjectName(QStringLiteral("Ordinary"));
-    ASSERT_TRUE(group.appendChild(instance));
-    ASSERT_TRUE(group.appendChild(ordinary));
-    ASSERT_TRUE(instance->appendChild(nested));
-    ASSERT_TRUE(ordinary->appendChild(new GtTask));
-
-    bool configured = false;
-    bool editable = true;
-    QObject module;
-    gt::gui::registerProcessTaskPresentation(&module, {
-        QStringLiteral("Blueprint Instance"),
-        [instance](const GtTask& task) { return &task == instance; },
-        [nested, &editable](GtTask&) -> QList<GtPropertySelection> {
-            return {{nested, &nested->publicValue, QStringLiteral("Public input"),
-                     QStringLiteral("Public help"), QStringLiteral("Inputs"),
-                     [&editable] { return editable; }}};
-        },
-        [&configured](GtTask&) { configured = true; }
-    });
-
-    GtObjectModel source(&group);
-    GtProcessComponentModel components;
-    components.setSourceModel(&source);
-    GtProcessFilterModel filtered;
-    filtered.setSourceModel(&components);
-    auto indexFor = [&](GtObject* task) {
-        return filtered.mapFromSource(components.mapFromSource(source.indexFromObject(task)));
-    };
-
-    const auto managedRow = indexFor(instance);
-    const auto ordinaryRow = indexFor(ordinary);
-    ASSERT_TRUE(managedRow.isValid());
-    ASSERT_TRUE(ordinaryRow.isValid());
-    EXPECT_EQ(filtered.rowCount(managedRow), 0);
-    EXPECT_EQ(filtered.rowCount(ordinaryRow), 1);
-    EXPECT_FALSE(filtered.flags(managedRow).testFlag(Qt::ItemIsDropEnabled));
-    EXPECT_TRUE(managedRow.data().toString().contains(QStringLiteral("Blueprint Instance")));
-    EXPECT_EQ(gt::gui::detail::processAddTarget(instance, ordinary, &group), &group);
-
-    const auto presentation = gt::gui::processTaskPresentation(instance);
-    ASSERT_TRUE(presentation);
-    EXPECT_FALSE(gt::gui::processTaskPresentation(ordinary));
-    GtPropertyModel properties(&group);
-    properties.setProperties(instance, presentation->properties(*instance));
-    ASSERT_EQ(properties.rowCount(), 1);
-    const auto category = properties.index(0, 0);
-    ASSERT_EQ(properties.rowCount(category), 1);
-    const auto label = properties.index(0, 0, category);
-    const auto value = properties.index(0, 2, category);
-    EXPECT_EQ(label.data().toString(), QStringLiteral("Public input"));
-    EXPECT_EQ(label.data(Qt::ToolTipRole).toString(), QStringLiteral("Public help"));
-    EXPECT_TRUE(properties.setData(value, 21));
-    EXPECT_EQ(nested->publicValue.getVal(), 21);
-    EXPECT_EQ(nested->internalValue.getVal(), 0);
-    editable = false;
-    EXPECT_FALSE(properties.flags(value).testFlag(Qt::ItemIsEditable));
-    EXPECT_FALSE(properties.setData(value, 22));
-    EXPECT_EQ(nested->publicValue.getVal(), 21);
-
-    presentation->configure(*instance);
-    EXPECT_TRUE(configured);
-}
 
 TEST(ProcessDockExtensions, taskChoicesUseTheRequestedGroupAndExpireWithTheirOwner)
 {

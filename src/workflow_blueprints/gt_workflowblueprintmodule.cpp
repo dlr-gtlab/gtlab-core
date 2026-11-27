@@ -6,10 +6,12 @@
 
 #include "gt_blueprintcatalog.h"
 #include "gt_blueprintpage.h"
+#include "gt_blueprinttask.h"
 
 #include "gt_moduleinterface.h"
 #include "gt_objectfactory.h"
 #include "gt_processdockextensions.h"
+#include "gt_processinterface.h"
 #include "gt_projectfileextension.h"
 #include "gt_task.h"
 #include "gt_taskgroup.h"
@@ -18,10 +20,11 @@
 
 namespace gt::blueprints
 {
-class Module : public QObject, public GtModuleInterface
+class Module : public QObject, public GtModuleInterface, public GtProcessInterface
 {
     Q_OBJECT
     GT_MODULE()
+    Q_INTERFACES(GtProcessInterface)
 
 public:
     GtVersionNumber version() override
@@ -32,6 +35,15 @@ public:
     QString description() const override
     {
         return tr("Reusable workflow blueprints");
+    }
+
+    QList<GtTaskData> tasks() override
+    {
+        auto data = GtTaskDataImpl::newTaskData(BlueprintTask::staticMetaObject);
+        data->id = tr("Blueprint Task");
+        data->version = version();
+        data->status = GtTaskDataImpl::PROTOTYPE;
+        return {data};
     }
 
     void init() override
@@ -47,13 +59,6 @@ public:
         gt::gui::registerProcessDockPage(this, [this] {
             m_page = new Page;
             return m_page.data();
-        });
-
-        gt::gui::registerProcessTaskPresentation(this, {
-            tr("Blueprint Instance"),
-            [](const GtTask& task) { return instanceOrigin(task).has_value(); },
-            &instanceProperties,
-            [this](GtTask& task) { if (m_page) m_page->configure(&task); }
         });
 
         GtObjectUIAction create(tr("Create Blueprint…"), [this](GtObject* target) {
@@ -76,8 +81,7 @@ public:
             if (m_page) m_page->inspect(qobject_cast<GtTask*>(target));
         });
         inspect.setVisibilityMethod([](GtObject* target) {
-            const auto* task = qobject_cast<GtTask*>(target);
-            return task && instanceOrigin(*task).has_value();
+            return qobject_cast<BlueprintTask*>(target) != nullptr;
         });
         gt::gui::registerProcessContextAction(this, std::move(inspect));
 

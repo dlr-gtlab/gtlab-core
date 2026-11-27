@@ -39,7 +39,7 @@ public:
      * @brief addPropertyItem
      * @param item
      */
-    GtAbstractPropertyItem* addPropertyItem(GtAbstractProperty* property);
+    void addPropertyItem(GtAbstractProperty* property);
 
     /**
      * @brief If set to true, category item will treated like a container entry

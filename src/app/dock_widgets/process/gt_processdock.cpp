@@ -1349,7 +1349,6 @@ GtProcessDock::processContextMenu(GtProcessComponent& obj,
     // incomplete processelements should not be modified
     bool hasInvalidParents = obj.hasDummyParents();
     bool isReady = componentIsReady(&obj) && !hasInvalidParents;
-    const bool managed = gt::gui::processTaskPresentation(&obj).has_value();
 
     QMenu menu(this);
 
@@ -1400,21 +1399,19 @@ GtProcessDock::processContextMenu(GtProcessComponent& obj,
                               : configCalculator(static_cast<GtCalculator*>(o));
                       })
                       .setIcon(gt::gui::icon::config())
-                      .setVisible(!managed)
                       .setEnabled(isReady);
 
     auto connect =
         gt::gui::makeAction(tr("Connection Editor"),
                             [=](GtObject*) { openConnectionEditor(index); })
             .setIcon(gt::gui::icon::connection())
-            .setVisible(!managed)
             .setEnabled(isReady);
 
     gt::gui::addToMenu({config, connect}, menu, &obj);
 
     menu.addSeparator();
 
-    if (isTask && !managed)
+    if (isTask)
     {
         QMenu* addMenu = menu.addMenu(gt::gui::icon::add(), tr("Add..."));
         addMenu->setEnabled(isReady);
@@ -1443,18 +1440,18 @@ GtProcessDock::processContextMenu(GtProcessComponent& obj,
 
     menu.addSeparator();
 
-    if (!managed)
+    // importer menu
+    if (auto* imenu = gt::gui::addImportMenu(menu, obj))
     {
-        if (auto* imenu = gt::gui::addImportMenu(menu, obj))
-        {
-            imenu->setEnabled(!hasInvalidParents);
-            menu.addSeparator();
-        }
-        if (auto* emenu = gt::gui::addExportMenu(menu, obj))
-        {
-            emenu->setEnabled(!hasInvalidParents);
-            menu.addSeparator();
-        }
+        imenu->setEnabled(!hasInvalidParents);
+        menu.addSeparator();
+    }
+
+    // exporter menu
+    if (auto* emenu = gt::gui::addExportMenu(menu, obj))
+    {
+        emenu->setEnabled(!hasInvalidParents);
+        menu.addSeparator();
     }
 
     auto rename =
@@ -1487,15 +1484,13 @@ GtProcessDock::processContextMenu(GtProcessComponent& obj,
             .setShortCut(gtApp->getShortCutSequence(QStringLiteral("copy")))
             .setEnabled(isReady);
 
-    if (!managed)
-    {
-        gt::gui::addToMenu({clone, cut, copy}, menu, &obj);
-        if (isTask)
-        {
-            auto paste = makePasteAction(this, &obj, true);
+    gt::gui::addToMenu({clone, cut, copy}, menu, &obj);
 
-            gt::gui::addToMenu(paste, menu, &obj);
-        }
+    if (isTask)
+    {
+        auto paste = makePasteAction(this, &obj, true);
+
+        gt::gui::addToMenu(paste, menu, &obj);
     }
 
     menu.addSeparator();
@@ -1725,7 +1720,7 @@ GtProcessDock::copyElement(const QModelIndex& index)
 {
     bool ok;
     auto pComp = processComponentIndexToObjectHelper(this, index, &ok);
-    if (!ok || !pComp || gt::gui::processTaskPresentation(pComp))
+    if (!ok || !pComp)
     {
         return false;
     }
@@ -1759,7 +1754,7 @@ GtProcessDock::cloneElement(const QModelIndex& index)
 {
     bool ok;
     auto pComp = processComponentIndexToObjectHelper(this, index, &ok);
-    if (!ok || !pComp || gt::gui::processTaskPresentation(pComp))
+    if (!ok || !pComp)
     {
         return;
     }
@@ -1785,7 +1780,7 @@ GtProcessDock::cutElement(const QModelIndex& index)
 {
     bool ok;
     auto pComp = processComponentIndexToObjectHelper(this, index, &ok);
-    if (!ok || !pComp || gt::gui::processTaskPresentation(pComp))
+    if (!ok || !pComp)
     {
         return;
     }
@@ -1927,8 +1922,6 @@ GtProcessDock::deleteProcessElements(const QList<QModelIndex>& indexList)
 bool
 GtProcessDock::pasteElement(GtObject* parent)
 {
-    if (gt::gui::processTaskPresentation(parent)) return false;
-
     QClipboard* clipboard = QApplication::clipboard();
     const QMimeData* mimeData = clipboard->mimeData();
 
@@ -1996,7 +1989,6 @@ bool
 GtProcessDock::pasteElement(GtObject* obj, GtObject* parent)
 {
     if (!obj || !parent) return false;
-    if (gt::gui::processTaskPresentation(parent)) return false;
 
     if (qobject_cast<GtCalculator*>(parent)) return false;
 
@@ -2175,12 +2167,6 @@ GtProcessDock::configTask(GtTask* task)
         return;
     }
 
-    if (const auto presentation = gt::gui::processTaskPresentation(task))
-    {
-        presentation->configure(*task);
-        return;
-    }
-
     if (!gtTaskFactory->taskDataExists(task->metaObject()->className()))
     {
         return;
@@ -2272,7 +2258,7 @@ GtProcessDock::openConnectionEditor(const QModelIndex& index)
     GtTask* rootTask = comp->rootTask();
 
     // check root task
-    if (!rootTask || gt::gui::processTaskPresentation(rootTask))
+    if (!rootTask)
     {
         return;
     }

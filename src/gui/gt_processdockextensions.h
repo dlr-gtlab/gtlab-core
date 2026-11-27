@@ -10,16 +10,13 @@
 #include "gt_gui_exports.h"
 #include "gt_object.h"
 #include "gt_objectuiaction.h"
-#include "gt_propertymodel.h"
 
 #include <QIcon>
 #include <QList>
 #include <QWidget>
 
 #include <functional>
-#include <optional>
 
-class GtTask;
 class GtTaskGroup;
 
 /**
@@ -91,26 +88,6 @@ GT_GUI_EXPORT void registerProcessTaskChoices(
 
 /** Resolves the available choices for the active task group. */
 GT_GUI_EXPORT QList<ProcessTaskChoices> processTaskChoices(GtTaskGroup* group);
-
-/** Presentation for a runnable task that uses a module-owned interface.
- * The process tree presents the task as a leaf. The regular Properties Dock
- * edits the selected properties supplied by the module.
- */
-struct ProcessTaskPresentation
-{
-    QString typeName;
-    std::function<bool(const GtTask&)> matches;
-    std::function<QList<GtPropertySelection>(GtTask&)> properties;
-    std::function<void(GtTask&)> configure;
-};
-
-/** Register a task presentation before the Process Dock initializes. */
-GT_GUI_EXPORT void registerProcessTaskPresentation(
-    QObject* owner, ProcessTaskPresentation presentation);
-
-/** Returns the first registered presentation that matches a task. */
-GT_GUI_EXPORT std::optional<ProcessTaskPresentation>
-processTaskPresentation(const GtObject* object);
 
 /** Registers a factory for a Process Dock page.
      * @param owner QObject that owns the registration, usually the module

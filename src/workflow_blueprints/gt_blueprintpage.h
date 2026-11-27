@@ -26,9 +26,6 @@ class QTreeWidgetItem;
 
 namespace gt::blueprints
 {
-std::optional<Origin> instanceOrigin(const GtTask& task);
-QList<GtPropertySelection> instanceProperties(GtTask& task);
-
 class Page : public GtProcessDockPage
 {
     Q_OBJECT

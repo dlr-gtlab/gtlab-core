@@ -19,50 +19,8 @@
 #include "gt_structproperty.h"
 #include "gt_application.h"
 
-#include <QHash>
-
 namespace
 {
-    struct PropertyBinding
-    {
-        QPointer<GtObject> owner;
-        QPointer<GtAbstractProperty> property;
-        QString name;
-        QString description;
-        std::function<bool()> canEdit;
-
-        bool isEditable() const
-        {
-            return owner && property && (!canEdit || canEdit());
-        }
-    };
-
-    class PropertySelectionState : public QObject
-    {
-    public:
-        explicit PropertySelectionState(QObject* parent) : QObject(parent)
-        {
-            setObjectName(QStringLiteral("gt-property-selection"));
-        }
-
-        QHash<const GtAbstractPropertyItem*, PropertyBinding> bindings;
-    };
-
-    PropertySelectionState* selectionState(const GtPropertyModel& model)
-    {
-        return static_cast<PropertySelectionState*>(model.findChild<QObject*>(
-            QStringLiteral("gt-property-selection"), Qt::FindDirectChildrenOnly));
-    }
-
-    const PropertyBinding* bindingFor(const GtPropertyModel& model,
-                                      const GtAbstractPropertyItem* item)
-    {
-        const auto* state = selectionState(model);
-        if (!state || !item) return nullptr;
-        auto binding = state->bindings.constFind(item);
-        return binding == state->bindings.cend() ? nullptr : &binding.value();
-    }
-
     constexpr const int MAIN_ORDER = 0;
     constexpr const int DEFAULT_ORDER = 1;
 
@@ -154,18 +112,6 @@ GtPropertyModel::data(const QModelIndex& index, int role) const
         return QVariant();
     }
 
-    if (const auto* binding = bindingFor(*this, item))
-    {
-        if (role == Qt::DisplayRole && index.column() == 0 && !binding->name.isEmpty())
-        {
-            return binding->name;
-        }
-        if (role == Qt::ToolTipRole && !binding->description.isEmpty())
-        {
-            return binding->description;
-        }
-    }
-
     if (item->data(index.column(), GtPropertyModel::ContainerRole).toBool())
     {
         if (role == Qt::DisplayRole)
@@ -200,9 +146,6 @@ Qt::ItemFlags
 GtPropertyModel::flags(const QModelIndex& index) const
 {
     Qt::ItemFlags baseFlags = QAbstractItemModel::flags(index);
-
-    const auto* binding = bindingFor(*this, propertyFromIndex(index));
-    if (binding && !binding->isEditable()) return baseFlags;
 
     bool isCategory = index.data(GtPropertyModel::CategoryRole).toBool();
 
@@ -268,18 +211,11 @@ GtPropertyModel::setData(const QModelIndex& index,
         return false;
     }
 
-    GtObject* owner = m_obj;
-    if (const auto* binding = bindingFor(*this, item))
-    {
-        if (!binding->isEditable()) return false;
-        owner = binding->owner;
-    }
-
     if (GtPropertyModeItem* m = qobject_cast<GtPropertyModeItem*>(item))
     {
         if (index.column() == 0)
         {
-            item->setData(index.column(), value, owner, role);
+            item->setData(index.column(), value, m_obj, role);
         }
 
         if (role == Qt::EditRole && index.column() == 2)
@@ -297,7 +233,7 @@ GtPropertyModel::setData(const QModelIndex& index,
                 return false;
             }
 
-            bool retval =  m->setData(index.column(), value, owner, role);
+            bool retval =  m->setData(index.column(), value, m_obj, role);
 
             updateModeItem(index);
 
@@ -305,7 +241,7 @@ GtPropertyModel::setData(const QModelIndex& index,
         }
     }
 
-    bool retval = item->setData(index.column(), value, owner, role);
+    bool retval = item->setData(index.column(), value, m_obj, role);
 
     if (retval)
     {
@@ -429,7 +365,6 @@ GtPropertyModel::headerData(int section, Qt::Orientation orientation,
 void
 GtPropertyModel::setObject(GtObject* obj)
 {
-    delete selectionState(*this);
     if (m_obj)
     {
         disconnect(m_obj.data(), SIGNAL(destroyed(QObject*)), this,
@@ -486,33 +421,8 @@ GtPropertyModel::setObject(GtObject* obj)
 }
 
 void
-GtPropertyModel::setProperties(GtObject* obj, const QList<GtPropertySelection>& selection)
-{
-    setObject(nullptr);
-    if (!obj) return;
-
-    beginResetModel();
-    m_obj = obj;
-    connect(obj, SIGNAL(destroyed(QObject*)), SLOT(resetObject()));
-    auto* state = new PropertySelectionState(this);
-    for (const auto& row : selection)
-    {
-        if (!row.owner || !row.property) continue;
-
-        const auto category = row.group.isEmpty() ? QStringLiteral("Main") : row.group;
-        if (auto* item = addProperty(row.property, category))
-        {
-            state->bindings.insert(item, PropertyBinding{
-                row.owner, row.property, row.name, row.description, row.canEdit});
-        }
-    }
-    endResetModel();
-}
-
-void
 GtPropertyModel::setObject(GtObject* obj, GtPropertyStructContainer& container)
 {
-    delete selectionState(*this);
     if (m_obj)
     {
         disconnect(m_obj.data(), SIGNAL(destroyed(QObject*)), this,
@@ -849,10 +759,6 @@ GtPropertyModel::canDropMimeData(const QMimeData* data,
 
     GtAbstractPropertyItem* prop = propertyFromIndex(parent);
 
-    if (const auto* binding = bindingFor(*this, prop))
-    {
-        if (!binding->isEditable()) return false;
-    }
     return prop != nullptr && prop->acceptDrop(data);
 }
 
@@ -873,10 +779,6 @@ GtPropertyModel::dropMimeData(const QMimeData* data,
 
     GtAbstractPropertyItem* prop = propertyFromIndex(parent);
 
-    if (const auto* binding = bindingFor(*this, prop))
-    {
-        if (!binding->isEditable()) return false;
-    }
     return prop != nullptr && prop->dropMimeData(data);
 }
 
@@ -889,14 +791,9 @@ GtPropertyModel::mimeTypes() const
 void
 GtPropertyModel::addProperty(GtAbstractProperty* prop)
 {
-    addProperty(prop, prop->categoryString());
-}
-
-GtAbstractPropertyItem*
-GtPropertyModel::addProperty(GtAbstractProperty* prop, const QString& catId)
-{
     using namespace std;
 
+    QString catId = prop->categoryString();
     GtPropertyCategoryItem* cat = nullptr;
 
     auto catIter = std::find_if(begin(m_properties), end(m_properties),
@@ -914,7 +811,7 @@ GtPropertyModel::addProperty(GtAbstractProperty* prop, const QString& catId)
         cat = *catIter;
     }
 
-    return cat->addPropertyItem(prop);
+    cat->addPropertyItem(prop);
 }
 
 QList<GtPropertyCategoryItem*>

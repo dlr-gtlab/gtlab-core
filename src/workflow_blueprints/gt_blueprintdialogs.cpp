@@ -5,11 +5,10 @@
  */
 
 #include "gt_blueprintdialogs.h"
+#include "gt_blueprinttask.h"
 
-#include "gt_objectlinkproperty.h"
 #include "gt_processcomponent.h"
 #include "gt_project.h"
-#include "gt_propertymodel.h"
 #include "gt_propertytreeview.h"
 #include "gt_task.h"
 
@@ -39,36 +38,6 @@ dialogButtons(QDialog& dialog, QVBoxLayout& layout)
     return box;
 }
 
-QString
-validateInputs(GtTask& task, const QList<Input>& inputs, GtProject& scope)
-{
-    for (const auto& input : inputs)
-    {
-        auto* property = resolve(task, input);
-        if (!property || !isEligible(task, input))
-        {
-            return QObject::tr("Input %1 is no longer editable.").arg(input.name);
-        }
-        if (!property->isActive()) continue;
-
-        if (auto* link = qobject_cast<GtObjectLinkProperty*>(property))
-        {
-            const auto uuid = link->linkedObjectUUID();
-            if (uuid.isEmpty() && property->isOptional()) continue;
-            auto* target = task.getObjectByUuid(uuid);
-            if (!target) target = scope.getObjectByUuid(uuid);
-            if (!target || !link->isAllowed(QString::fromLatin1(target->metaObject()->className())))
-            {
-                return QObject::tr("Select a valid object for %1.").arg(input.name);
-            }
-        }
-        if (!property->isValid())
-        {
-            return QObject::tr("Enter a valid value for %1.").arg(input.name);
-        }
-    }
-    return {};
-}
 }
 
 bool
@@ -168,8 +137,7 @@ gt::blueprints::editInterface(Definition& definition, GtTask& task,
 }
 
 bool
-gt::blueprints::configureInputs(GtTask& task, const QList<Input>& inputs,
-                                GtProject& scope, const QString& title,
+gt::blueprints::configureInputs(BlueprintTask& task, GtProject& scope, const QString& title,
                                 const QString& origin, QWidget* parent)
 {
     QPointer<GtProject> project(&scope);
@@ -184,40 +152,15 @@ gt::blueprints::configureInputs(GtTask& task, const QList<Input>& inputs,
         layout.addWidget(label);
     }
 
-    QList<GtPropertySelection> rows;
-    for (const auto& input : inputs)
-    {
-        auto* owner = task.getObjectByUuid(input.owner);
-        auto* property = resolve(task, input);
-        if (!owner || !property || !isEligible(task, input))
-        {
-            QMessageBox::warning(parent, title,
-                                 QObject::tr("Input %1 is no longer editable.").arg(input.name));
-            return false;
-        }
-
-        rows.append(GtPropertySelection{
-            owner, property, input.name, input.description, input.group, {}});
-    }
-
-    if (rows.isEmpty())
-    {
-        layout.addWidget(new QLabel(QObject::tr("This blueprint has no public inputs."),
-                                    &dialog));
-        layout.addStretch();
-    }
-    else
-    {
-        auto* editor = new GtPropertyTreeView(&scope, &dialog);
-        editor->setProperties(&task, rows);
-        layout.addWidget(editor, 1);
-    }
+    auto* editor = new GtPropertyTreeView(&scope, &dialog);
+    editor->setObject(&task, false);
+    layout.addWidget(editor, 1);
 
     QObject::connect(dialogButtons(dialog, layout), &QDialogButtonBox::accepted,
                      &dialog, [&] {
         if (!project) return dialog.reject();
-        const auto error = validateInputs(task, inputs, *project);
-        if (!error.isEmpty())
+        QString error;
+        if (!task.workflow(error, [&](const QString& uuid) { return project->getObjectByUuid(uuid); }))
         {
             QMessageBox::warning(&dialog, title, error);
             return;
