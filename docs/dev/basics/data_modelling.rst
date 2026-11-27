@@ -214,6 +214,10 @@ tree. Only properties added this way can be removed with
    // Some time later
    object.removeDynamicProperty("runtimeName");
 
+The built-in dynamic property factories include object links. Dynamic object
+links keep their allowed target classes and superclass matching setting when
+saved. GTlab binds the restored property to the owning object.
+
 Custom property types must be registered with
 ``GtDatamodelInterface::propertyFactories()`` so GTlab can recreate them when
 loading saved objects.

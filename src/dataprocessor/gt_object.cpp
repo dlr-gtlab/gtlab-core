@@ -19,6 +19,7 @@
 #include "gt_structproperty.h"
 #include "gt_propertystructcontainer.h"
 #include "gt_objectfactory.h"
+#include "gt_objectlinkproperty.h"
 #include "property/gt_dummyproperty.h"
 
 #include "gt_propertyconnection.h"
@@ -1139,6 +1140,12 @@ GtObject::getObjectByPath(const QString& objectPath) const
 void
 GtObject::connectProperty(GtAbstractProperty& property)
 {
+    if (!property.propertyFactoryTypeId().isEmpty())
+    {
+        // A dynamic link is constructed before its owning object is available.
+        if (auto* link = qobject_cast<GtObjectLinkProperty*>(&property)) link->m_obj = this;
+    }
+
     connect(&property, &GtAbstractProperty::changed, this,
             [this, p = &property]() {
         setFlag(GtObject::HasOwnChanges, true);

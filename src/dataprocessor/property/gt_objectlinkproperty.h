@@ -27,6 +27,8 @@ class GT_DATAMODEL_EXPORT GtObjectLinkProperty : public GtProperty<QString>
 {
     Q_OBJECT
 
+    friend class GtObject;
+
 public:
     /**
      * @brief Constructor.
@@ -65,6 +67,9 @@ public:
                          GtObject* obj,
                          const QStringList& allowedClasses,
                          bool linkFromSuperClassesEnabled = false);
+
+    gt::PropertyConfiguration configuration() const override;
+    bool applyConfiguration(const gt::PropertyConfiguration& config) override;
 
     /**
      * @brief Overloaded function to convert internal property value to

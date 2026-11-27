@@ -79,6 +79,37 @@ GtObjectLinkProperty::GtObjectLinkProperty(const QString& ident,
 {
 }
 
+gt::PropertyConfiguration
+GtObjectLinkProperty::configuration() const
+{
+    QVariantList classes;
+    for (const auto& className : m_allowedClasses) classes.append(className);
+    return {{QStringLiteral("allowedClasses"), classes},
+            {QStringLiteral("linkFromSuperClasses"), m_linkFromSuperClassesEnabled}};
+}
+
+bool
+GtObjectLinkProperty::applyConfiguration(const gt::PropertyConfiguration& config)
+{
+    const auto classes = config.value(QStringLiteral("allowedClasses"));
+    const auto derived = config.value(QStringLiteral("linkFromSuperClasses"));
+    if (config.size() != 2 || classes.userType() != QMetaType::QVariantList ||
+        derived.userType() != QMetaType::Bool)
+    {
+        return false;
+    }
+
+    QStringList allowed;
+    for (const auto& entry : classes.toList())
+    {
+        if (entry.userType() != QMetaType::QString) return false;
+        allowed.append(entry.toString());
+    }
+    m_linkFromSuperClassesEnabled = derived.toBool();
+    setAllowedClasses(std::move(allowed));
+    return true;
+}
+
 QVariant
 GtObjectLinkProperty::valueToVariant(const QString& unit, bool* success) const
 {
