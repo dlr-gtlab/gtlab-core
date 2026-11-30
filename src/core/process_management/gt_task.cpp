@@ -342,17 +342,15 @@ GtTask::onObjectDataMerged()
 {
     // Deep-copy scopes in another translation unit activate this state.
     // cppcheck-suppress knownConditionTrueFalse
-    if (gt::detail::ScopedConnectionDeferral::isActive())
+    if (!gt::detail::ScopedConnectionDeferral::isActive())
     {
-        return;
-    }
-
-    foreach (GtPropertyConnection* connection,
-             findDirectChildren<GtPropertyConnection*>())
-    {
-        if (!connection->isConnected())
+        foreach (GtPropertyConnection* connection,
+                 findDirectChildren<GtPropertyConnection*>())
         {
-            connection->makeConnection();
+            if (!connection->isConnected())
+            {
+                connection->makeConnection();
+            }
         }
     }
 }
