@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improvments of memento diffing function to reduce the time for change detection - #1656 
 - The collections directory can now be customized by setting it under Application → Directories
   in the preferences. The default is the users `Data/Collections` directory. - #1549
+- Improved task cloning/copying and the property connection transfer using a new deep copy functionality including UUID mapping between original and copied task structure - #1536
+
 
 ### Deprecated
 - Empty property IDs are now deprecated and will stop working in GTlab 2.2. - #1684
