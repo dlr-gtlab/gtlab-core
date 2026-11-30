@@ -5,9 +5,11 @@
  */
 
 #include "gt_blueprintcatalog.h"
+#include "gt_blueprinticons.h"
 #include "gt_blueprintpage.h"
 #include "gt_blueprinttask.h"
 
+#include "gt_mdiinterface.h"
 #include "gt_moduleinterface.h"
 #include "gt_objectfactory.h"
 #include "gt_processdockextensions.h"
@@ -20,11 +22,28 @@
 
 namespace gt::blueprints
 {
-class Module : public QObject, public GtModuleInterface, public GtProcessInterface
+class BlueprintTaskUI : public GtObjectUI
+{
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE BlueprintTaskUI() = default;
+
+    QIcon icon(GtObject* object) const override
+    {
+        const auto* task = qobject_cast<const BlueprintTask*>(object);
+        return blueprintIcon(task ? task->iconId() : QString{});
+    }
+};
+
+class Module : public QObject,
+               public GtModuleInterface,
+               public GtProcessInterface,
+               public GtMdiInterface
 {
     Q_OBJECT
     GT_MODULE()
-    Q_INTERFACES(GtProcessInterface)
+    Q_INTERFACES(GtProcessInterface GtMdiInterface)
 
 public:
     GtVersionNumber version() override
@@ -44,6 +63,11 @@ public:
         data->version = version();
         data->status = GtTaskDataImpl::PROTOTYPE;
         return {data};
+    }
+
+    QMap<const char*, QMetaObject> uiItems() override
+    {
+        return {{GT_CLASSNAME(BlueprintTask), GT_METADATA(BlueprintTaskUI)}};
     }
 
     void init() override

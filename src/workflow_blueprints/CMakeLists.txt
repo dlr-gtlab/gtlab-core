@@ -24,6 +24,8 @@ add_gtlab_module(WorkflowBlueprints MODULE_ID "Workflow Blueprints"
         gt_blueprintdescription.h
         gt_blueprintdialogs.h
         gt_blueprintdialogs.cpp
+        gt_blueprinticons.h
+        gt_blueprinticons.cpp
         gt_blueprintpage.h
         gt_blueprintpage.cpp
 )

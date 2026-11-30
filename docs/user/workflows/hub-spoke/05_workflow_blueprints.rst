@@ -25,6 +25,10 @@ Create a blueprint
 4. Save the project. GTlab stores each definition as an individual
    ``.gtblueprint`` file in the project's ``blueprints/`` directory.
 
+Use **Icon → Choose…** in the blueprint editor to search and select a built-in
+GTlab icon. The selected icon is saved with the blueprint and appears in the
+catalog and details. Choose **Use Default** to restore the blueprint icon.
+
 To rename a blueprint or category, select it on the Blueprints tab and press
 **F2**, or choose **Rename** from its context menu. A category rename applies
 to its subcategories as well. Drag a blueprint onto a category to move it.
@@ -49,10 +53,11 @@ Set the public inputs in the property table and confirm.
 The new **Blueprint Task** appears in the active task group. Select it to edit
 its public inputs directly in the standard Properties dock or choose
 **Configure Blueprint Inputs…** to edit them in a dialog. The task stores a
-snapshot of the workflow and restores it when it runs. Use **Inspect Blueprint
-Workflow…** to view the stored workflow. Definition edits apply to future
-instances. Running an instance requires the Workflow Blueprints module and
-the modules used by its stored workflow.
+snapshot of the workflow and restores it when it runs. It also keeps the
+blueprint icon that was selected when the instance was created. Use
+**Inspect Blueprint Workflow…** to view the stored workflow. Definition edits
+apply to future instances. Running an instance requires the Workflow
+Blueprints module and the modules used by its stored workflow.
 
 In the **⋯** menu, use **Export Blueprint…** to share an individual file, then
 **Import Blueprint…** to add it to another project. In the target project,

@@ -40,6 +40,7 @@ struct Definition
     QList<Input> inputs;
     QString category;
     QString description;
+    QString iconId{};
 };
 
 QString newId();

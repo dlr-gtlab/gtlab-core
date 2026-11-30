@@ -6,10 +6,10 @@
 
 #include "gt_blueprintdialogs.h"
 #include "gt_blueprintdescription.h"
+#include "gt_blueprinticons.h"
 #include "gt_blueprinttask.h"
 
 #include "gt_colors.h"
-#include "gt_icons.h"
 #include "gt_processcomponent.h"
 #include "gt_project.h"
 #include "gt_propertytreeview.h"
@@ -125,19 +125,20 @@ gt::blueprints::editInterface(Definition& definition, GtTask& task,
 {
     QDialog dialog(parent);
     dialog.setWindowTitle(title);
-    dialog.setWindowIcon(gt::gui::icon::fileDoc());
     dialog.resize(850, 530);
     dialog.setStyleSheet(QStringLiteral(R"(
         QLabel#editorFieldLabel { font-weight: 600; }
-        QLineEdit#editorName, QLineEdit#editorCategory {
+        QLineEdit#editorName, QLineEdit#editorCategory, QPushButton#editorIcon {
             padding: 6px 8px;
             border: 1px solid palette(mid);
             border-radius: 4px;
             background: palette(base);
         }
-        QLineEdit#editorName:focus, QLineEdit#editorCategory:focus {
+        QLineEdit#editorName:focus, QLineEdit#editorCategory:focus,
+        QPushButton#editorIcon:focus {
             border-color: palette(highlight);
         }
+        QPushButton#editorIcon:hover { background: palette(alternate-base); }
         QTabBar#editorSections::tab {
             padding: 8px 14px;
             border-bottom: 2px solid transparent;
@@ -175,9 +176,30 @@ gt::blueprints::editInterface(Definition& definition, GtTask& task,
     auto* category = new QLineEdit(definition.category, &dialog);
     category->setObjectName(QStringLiteral("editorCategory"));
     category->setPlaceholderText(QObject::tr("e.g. Aerodynamics / Compressors"));
+    auto* iconPicker = new QPushButton(QObject::tr("Choose…"), &dialog);
+    iconPicker->setObjectName(QStringLiteral("editorIcon"));
+    iconPicker->setAccessibleName(QObject::tr("Choose blueprint icon"));
+    iconPicker->setIconSize(QSize(18, 18));
+    iconPicker->setAutoDefault(false);
+    auto iconId = definition.iconId;
+    auto showIcon = [&] {
+        const auto icon = blueprintIcon(iconId);
+        iconPicker->setIcon(icon);
+        iconPicker->setToolTip(blueprintIconName(iconId));
+        iconPicker->setAccessibleDescription(iconPicker->toolTip());
+        dialog.setWindowIcon(icon);
+    };
+    showIcon();
+    QObject::connect(iconPicker, &QPushButton::clicked, &dialog, [&] {
+        if (const auto chosen = chooseBlueprintIcon(iconId, &dialog))
+        {
+            iconId = *chosen;
+            showIcon();
+        }
+    });
     auto* metadata = new QHBoxLayout;
     metadata->setSpacing(12);
-    auto addField = [&](const QString& text, QLineEdit* field, int stretch) {
+    auto addField = [&](const QString& text, QWidget* field, int stretch) {
         auto* column = new QVBoxLayout;
         column->setSpacing(4);
         auto* label = new QLabel(text, &dialog);
@@ -189,6 +211,7 @@ gt::blueprints::editInterface(Definition& definition, GtTask& task,
     };
     addField(QObject::tr("Blueprint name"), name, 3);
     addField(QObject::tr("Category"), category, 2);
+    addField(QObject::tr("Icon"), iconPicker, 0);
     layout.addLayout(metadata);
 
     auto* tabs = new QTabWidget(&dialog);
@@ -320,6 +343,7 @@ gt::blueprints::editInterface(Definition& definition, GtTask& task,
         }
         definition.name = newName;
         definition.category = category->text().trimmed();
+        definition.iconId = iconId;
         const auto markdown = description->toPlainText();
         definition.description = markdown.trimmed().isEmpty() ? QString{} : markdown;
         definition.inputs = std::move(inputs);

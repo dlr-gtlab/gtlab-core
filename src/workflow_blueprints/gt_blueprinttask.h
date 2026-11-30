@@ -28,6 +28,7 @@ public:
     using FindObject = std::function<const GtObject*(const QString&)>;
 
     static std::unique_ptr<BlueprintTask> create(const Definition& definition, QString& error);
+    QString iconId() const;
     std::optional<Definition> definition(QString& error) const;
     std::unique_ptr<GtTask> workflow(QString& error, const FindObject& findObject = {}) const;
 
@@ -39,6 +40,7 @@ protected:
 
 private:
     GtStringProperty m_snapshot;
+    QString m_iconId;
     QMutex m_runningMutex;
     QList<GtTask*> m_runningTasks;
 };

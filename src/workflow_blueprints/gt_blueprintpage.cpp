@@ -7,6 +7,7 @@
 #include "gt_blueprintpage.h"
 #include "gt_blueprintdescription.h"
 #include "gt_blueprintdialogs.h"
+#include "gt_blueprinticons.h"
 #include "gt_blueprinttask.h"
 
 #include "gt_application.h"
@@ -46,11 +47,13 @@
 #include <QTextBrowser>
 #include <QTextCursor>
 #include <QTextDocumentFragment>
+#include <QTextImageFormat>
 #include <QTextTable>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -493,7 +496,6 @@ Page::refresh(const QString& preferredId)
     QTreeWidgetItem* selectedCategory = nullptr;
     bool hasResults = false;
     const auto folderIcon = gt::gui::icon::folder();
-    const auto blueprintIcon = icon();
     const auto definitions = data->definitions();
     auto* root = m_tree->invisibleRootItem();
     auto addFolder = [&](QTreeWidgetItem* parent, const QStringList& path,
@@ -542,7 +544,7 @@ Page::refresh(const QString& preferredId)
         }
 
         auto* item = new QTreeWidgetItem(parent, {definition.name});
-        item->setIcon(0, blueprintIcon);
+        item->setIcon(0, blueprintIcon(definition.iconId));
         item->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled |
                        Qt::ItemIsDragEnabled | Qt::ItemIsEditable);
         item->setData(0, BlueprintIdRole, definition.id);
@@ -616,7 +618,22 @@ Page::updatePreview(const Definition& definition)
     titleFormat.setFontPointSize(size * 1.5);
     titleFormat.setFontWeight(QFont::Bold);
     cursor.insertBlock(titleBlock, titleFormat);
-    cursor.insertText(definition.name);
+    if (!definition.iconId.isEmpty())
+    {
+        constexpr int iconSize = 20;
+        const auto pixmap = blueprintIcon(definition.iconId).pixmap(
+            QSize(iconSize, iconSize) * m_preview->devicePixelRatioF());
+        const auto imageUrl = QStringLiteral("blueprint-icon:/current");
+        document->addResource(QTextDocument::ImageResource, QUrl(imageUrl), pixmap);
+        QTextImageFormat image;
+        image.setName(imageUrl);
+        image.setWidth(iconSize);
+        image.setHeight(iconSize);
+        image.setVerticalAlignment(QTextCharFormat::AlignMiddle);
+        cursor.insertImage(image);
+        cursor.insertText(QStringLiteral("  "), titleFormat);
+    }
+    cursor.insertText(definition.name, titleFormat);
 
     if (!definition.description.isEmpty())
     {

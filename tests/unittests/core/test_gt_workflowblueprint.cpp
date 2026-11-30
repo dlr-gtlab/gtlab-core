@@ -98,6 +98,13 @@ TEST(TestWorkflowBlueprint, EncodesIdentityAndRejectsDuplicateInputs)
     EXPECT_EQ(loaded->category, definition.category);
     EXPECT_EQ(loaded->description, definition.description);
 
+    auto withIcon = QJsonDocument::fromJson(serialized).object();
+    withIcon.insert(QStringLiteral("icon"), QStringLiteral("objectCompressor_custom.svg"));
+    const auto withIconBytes = QJsonDocument(withIcon).toJson();
+    const auto customized = gt::blueprints::readDefinition(withIconBytes, error);
+    ASSERT_TRUE(customized) << error.toStdString();
+    EXPECT_EQ(gt::blueprints::writeDefinition(*customized), withIconBytes);
+
     auto previous = QJsonDocument::fromJson(serialized).object();
     previous.remove(QStringLiteral("category"));
     previous.remove(QStringLiteral("description"));
@@ -332,10 +339,12 @@ TEST(TestWorkflowBlueprint, RestoresDynamicInputsAndRunsConcreteWorkflow)
     const Input target{newId(), second->uuid(), second->link.ident(),
                        QStringLiteral("Target"), {}, QStringLiteral("Inputs")};
     const Definition definition{newId(), newId(), QStringLiteral("Demo compressor"),
-                               original.toMemento().toByteArray(), {amount, target}, {}, {}};
+                               original.toMemento().toByteArray(), {amount, target}, {}, {},
+                               QStringLiteral("objectCompressor_custom.svg")};
     QString error;
     auto instance = BlueprintTask::create(definition, error);
     ASSERT_TRUE(instance) << error.toStdString();
+    EXPECT_EQ(instance->iconId(), definition.iconId);
     EXPECT_TRUE(instance->processComponents().isEmpty());
     GtTask extraTask;
     EXPECT_FALSE(instance->canAppendChild(&extraTask));
@@ -355,6 +364,7 @@ TEST(TestWorkflowBlueprint, RestoresDynamicInputsAndRunsConcreteWorkflow)
     ASSERT_TRUE(reopenedGroup.read(storage.path(), GtTaskGroup::USER));
     auto* restored = reopenedGroup.findDirectChild<BlueprintTask*>();
     ASSERT_NE(restored, nullptr);
+    EXPECT_EQ(restored->iconId(), definition.iconId);
     const auto* restoredLink = qobject_cast<GtObjectLinkProperty*>(restored->findProperty(target.id));
     ASSERT_TRUE(restoredLink);
     EXPECT_EQ(restoredLink->object(), restored);

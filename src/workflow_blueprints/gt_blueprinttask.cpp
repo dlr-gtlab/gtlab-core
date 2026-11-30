@@ -13,6 +13,8 @@
 #include "gt_logging.h"
 
 #include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QScopeGuard>
 
 using namespace gt::blueprints;
@@ -52,6 +54,11 @@ BlueprintTask::BlueprintTask()
 {
     setObjectName(tr("Blueprint Task"));
     m_snapshot.hide();
+    connect(&m_snapshot, &GtAbstractProperty::changed, this, [this] {
+        // The process model requests icons during painting, so decode on changes.
+        m_iconId = QJsonDocument::fromJson(m_snapshot.getVal().toUtf8())
+                       .object().value(QStringLiteral("icon")).toString();
+    });
     registerProperty(m_snapshot);
 
     connect(this, &GtProcessComponent::stateChanged, this, [this](STATE state) {
@@ -95,6 +102,12 @@ BlueprintTask::create(const Definition& definition, QString& error)
     snapshot.task = original->toMemento().toByteArray();
     instance->m_snapshot.setVal(QString::fromUtf8(writeDefinition(snapshot)));
     return instance;
+}
+
+QString
+BlueprintTask::iconId() const
+{
+    return m_iconId;
 }
 
 std::optional<Definition>

@@ -200,6 +200,7 @@ gt::blueprints::writeDefinition(const Definition& definition)
         {"inputs", writeInputs(definition.inputs)}};
     if (!definition.category.isEmpty()) object.insert("category", definition.category);
     if (!definition.description.isEmpty()) object.insert("description", definition.description);
+    if (!definition.iconId.isEmpty()) object.insert("icon", definition.iconId);
     return QJsonDocument(object).toJson();
 }
 
@@ -211,7 +212,8 @@ gt::blueprints::readDefinition(const QByteArray& data, QString& error)
     Definition definition{root["id"].toString(), root["revision"].toString(),
                           root["name"].toString(), root["task"].toString().toUtf8(),
                           inputs.value_or(QList<Input>{}),
-                          root["category"].toString(), root["description"].toString()};
+                          root["category"].toString(), root["description"].toString(),
+                          root["icon"].toString()};
     if (root["format"].toInt() != 1 || !isId(definition.id) ||
         !isId(definition.revision) || definition.name.trimmed().isEmpty() ||
         !root["inputs"].isArray() || !inputs ||
