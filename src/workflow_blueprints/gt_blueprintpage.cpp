@@ -5,12 +5,14 @@
  */
 
 #include "gt_blueprintpage.h"
+#include "gt_blueprintdescription.h"
 #include "gt_blueprintdialogs.h"
 #include "gt_blueprinttask.h"
 
 #include "gt_application.h"
 #include "gt_coredatamodel.h"
 #include "gt_icons.h"
+#include "gt_objectlinkproperty.h"
 #include "gt_objectmemento.h"
 #include "gt_processdata.h"
 #include "gt_project.h"
@@ -24,9 +26,11 @@
 #include <QDialogButtonBox>
 #include <QDrag>
 #include <QDropEvent>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
-#include <QGroupBox>
+#include <QFontInfo>
+#include <QFrame>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -36,9 +40,13 @@
 #include <QMimeData>
 #include <QPersistentModelIndex>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QTextBrowser>
+#include <QTextCursor>
+#include <QTextDocumentFragment>
+#include <QTextTable>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -56,6 +64,28 @@ enum TreeRole
     BlueprintIdRole = Qt::UserRole,
     CategoryPathRole
 };
+
+QString
+inputType(const GtAbstractProperty* property)
+{
+    if (!property) return {};
+    if (qobject_cast<const GtObjectLinkProperty*>(property))
+    {
+        return Page::tr("Object link");
+    }
+
+    const auto unit = property->siUnit();
+    if (!unit.isEmpty() && unit != QLatin1String("-")) return unit;
+
+    switch (property->valueToVariant().userType())
+    {
+    case QMetaType::Bool: return Page::tr("Boolean");
+    case QMetaType::Int: return Page::tr("Integer");
+    case QMetaType::Double: return Page::tr("Number");
+    case QMetaType::QString: return Page::tr("Text");
+    default: return {};
+    }
+}
 
 class BlueprintTree : public QTreeWidget
 {
@@ -169,12 +199,13 @@ Page::Page()
       m_delete(new QAction(tr("Delete Blueprint…"), this)),
       m_export(new QAction(tr("Export Blueprint…"), this)),
       m_import(new QAction(tr("Import Blueprint…"), this)),
-      m_details(new QGroupBox(tr("Details"), this)),
-      m_preview(new QTextBrowser(m_details))
+      m_preview(new DescriptionBrowser(this))
 {
-    auto* library = new QWidget;
+    auto* library = new QWidget(this);
     auto* listLayout = new QVBoxLayout(library);
     listLayout->setContentsMargins(0, 0, 0, 0);
+    listLayout->setSpacing(6);
+    m_search->setObjectName(QStringLiteral("blueprintSearch"));
     m_search->setPlaceholderText(tr("Search blueprints…"));
     m_search->setAccessibleName(tr("Search blueprints"));
     m_search->setClearButtonEnabled(true);
@@ -187,8 +218,13 @@ Page::Page()
     listLayout->addWidget(m_status);
     listLayout->addWidget(m_tree, 1);
 
-    auto* more = new QToolButton(library);
-    more->setText(tr("More"));
+    auto* footer = new QFrame(this);
+    footer->setObjectName(QStringLiteral("blueprintFooter"));
+    auto* more = new QToolButton(footer);
+    more->setObjectName(QStringLiteral("blueprintMore"));
+    more->setText(QStringLiteral("⋯"));
+    more->setAccessibleName(tr("More actions"));
+    more->setToolTip(tr("More actions"));
     more->setPopupMode(QToolButton::InstantPopup);
     auto* menu = new QMenu(more);
     menu->addAction(m_editable);
@@ -199,30 +235,80 @@ Page::Page()
     menu->addAction(m_delete);
     more->setMenu(menu);
 
-    auto* actions = new QHBoxLayout;
+    m_instance->setObjectName(QStringLiteral("blueprintCreate"));
+    m_edit->setObjectName(QStringLiteral("blueprintEdit"));
+    auto* actions = new QHBoxLayout(footer);
+    actions->setContentsMargins(12, 8, 12, 8);
+    actions->setSpacing(6);
     actions->addWidget(m_instance);
+    actions->addStretch();
     actions->addWidget(m_edit);
     actions->addWidget(more);
-    actions->addStretch();
-    listLayout->addLayout(actions);
 
-    auto* detailsLayout = new QVBoxLayout(m_details);
-    m_preview->setFrameShape(QFrame::NoFrame);
-    m_preview->setOpenLinks(false);
-    detailsLayout->addWidget(m_preview);
+    m_preview->setAccessibleName(tr("Blueprint details"));
+    auto previewFont = m_preview->font();
+    previewFont.setPointSizeF(QFontInfo(previewFont).pointSizeF() + 1);
+    m_preview->setFont(previewFont);
+    m_preview->document()->setDocumentMargin(0);
 
-    auto* splitter = new QSplitter(Qt::Vertical, this);
+    auto* body = new QFrame(this);
+    body->setObjectName(QStringLiteral("blueprintBody"));
+    auto* bodyLayout = new QVBoxLayout(body);
+    bodyLayout->setContentsMargins(12, 10, 12, 10);
+    auto* splitter = new QSplitter(Qt::Vertical, body);
+    splitter->setObjectName(QStringLiteral("blueprintSplitter"));
+    splitter->setHandleWidth(12);
     splitter->setChildrenCollapsible(false);
     splitter->addWidget(library);
-    splitter->addWidget(m_details);
-    splitter->setStretchFactor(0, 2);
+    splitter->addWidget(m_preview);
+    splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
-    auto* layout = new QVBoxLayout(this);
-    layout->addWidget(splitter);
+    splitter->setSizes({128, 300});
+    bodyLayout->addWidget(splitter);
 
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(body, 1);
+    layout->addWidget(footer);
+
+    m_tree->setObjectName(QStringLiteral("blueprintTree"));
+    m_tree->setFrameShape(QFrame::NoFrame);
     m_tree->setHeaderHidden(true);
+    m_tree->setIndentation(19);
+    m_tree->setIconSize(QSize(15, 15));
+    m_tree->setUniformRowHeights(true);
     m_tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    updateColors();
+    setStyleSheet(QStringLiteral(R"(
+        QFrame#blueprintBody { background: palette(base); }
+        QFrame#blueprintFooter { border-top: 1px solid palette(midlight); }
+        QLineEdit#blueprintSearch {
+            padding: 5px 6px;
+            border: 1px solid palette(mid);
+            border-radius: 4px;
+        }
+        QLineEdit#blueprintSearch:focus { border-color: palette(highlight); }
+        QTreeWidget#blueprintTree::item { min-height: 23px; }
+        QSplitter#blueprintSplitter::handle {
+            border-top: 1px solid palette(midlight);
+            margin-top: 4px;
+        }
+        QPushButton#blueprintCreate, QPushButton#blueprintEdit, QToolButton#blueprintMore {
+            padding: 5px 8px;
+            border: 1px solid palette(mid);
+            border-radius: 4px;
+            background: palette(base);
+        }
+        QPushButton#blueprintEdit:focus, QToolButton#blueprintMore:focus {
+            border-color: palette(text);
+        }
+        QPushButton#blueprintEdit:hover:enabled, QToolButton#blueprintMore:hover {
+            background: palette(alternate-base);
+        }
+        QToolButton#blueprintMore::menu-indicator { image: none; width: 0; }
+    )"));
     m_rename->setShortcut(QKeySequence(Qt::Key_F2));
     m_rename->setShortcutContext(Qt::WidgetShortcut);
     m_tree->addAction(m_rename);
@@ -278,6 +364,70 @@ QIcon
 Page::icon() const
 {
     return gt::gui::icon::fileDoc();
+}
+
+void
+Page::changeEvent(QEvent* event)
+{
+    GtProcessDockPage::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange)
+    {
+        updateColors();
+        updateActions();
+    }
+}
+
+void
+Page::updateColors()
+{
+    const auto theme = palette();
+    const auto accent = theme.highlight().color();
+    const auto base = theme.base().color();
+    constexpr auto tint = 0.18;
+
+    const auto selection = QColor::fromRgbF((1 - tint) * base.redF() + tint * accent.redF(),
+                                           (1 - tint) * base.greenF() + tint * accent.greenF(),
+                                           (1 - tint) * base.blueF() + tint * accent.blueF());
+    m_tree->setStyleSheet(QStringLiteral(R"(
+        QTreeWidget::item:selected, QTreeWidget::branch:selected {
+            background: %1;
+            color: palette(text);
+        }
+    )").arg(selection.name()));
+    m_instance->setStyleSheet(QStringLiteral(R"(
+        QPushButton:enabled {
+            background: %1;
+            color: white;
+            border-color: %1;
+            font-weight: 600;
+        }
+        QPushButton:hover:enabled { background: %2; }
+        QPushButton:focus { border-color: palette(text); }
+    )").arg(accent.darker(125).name(), accent.darker(150).name()));
+
+    const auto text = theme.text().color();
+    m_preview->verticalScrollBar()->setStyleSheet(QStringLiteral(R"(
+        QScrollBar:vertical {
+            background: palette(base);
+            width: 11px;
+            border: none;
+        }
+        QScrollBar::handle:vertical {
+            background: rgba(%1, %2, %3, 112);
+            min-height: 26px;
+            margin: 0 2px;
+            border-radius: 3px;
+        }
+        QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed {
+            background: rgba(%1, %2, %3, 158);
+        }
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+            height: 0;
+        }
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+            background: transparent;
+        }
+    )").arg(text.red()).arg(text.green()).arg(text.blue()));
 }
 
 Catalog*
@@ -353,6 +503,9 @@ Page::refresh(const QString& preferredId)
         {
             folder = new QTreeWidgetItem(parent, {label});
             folder->setIcon(0, folderIcon);
+            auto font = m_tree->font();
+            font.setWeight(QFont::DemiBold);
+            folder->setFont(0, font);
             folder->setData(0, CategoryPathRole, path);
             auto flags = Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsDropEnabled;
             if (!path.isEmpty()) flags |= Qt::ItemIsEditable;
@@ -434,35 +587,116 @@ Page::updateActions()
     m_delete->setEnabled(selected);
     m_export->setEnabled(selected);
     m_import->setEnabled(data);
-    m_details->setVisible(selected);
-    if (!definition) return;
+    m_preview->setVisible(selected);
+    if (definition) updatePreview(*definition);
+    else m_preview->clear();
+}
 
-    QString html = QStringLiteral("<h3>%1</h3>").arg(definition->name.toHtmlEscaped());
-    if (!definition->description.isEmpty())
+void
+Page::updatePreview(const Definition& definition)
+{
+    auto* document = m_preview->document();
+    document->clear();
+    QTextCursor cursor(document);
+    const auto palette = m_preview->palette();
+    const auto size = QFontInfo(m_preview->font()).pointSizeF();
+
+    QTextCharFormat categoryFormat;
+    categoryFormat.setForeground(palette.link());
+    categoryFormat.setFontWeight(QFont::DemiBold);
+    const auto category = categoryPath(definition.category);
+    cursor.insertText(category.isEmpty() ? tr("Uncategorized")
+                                         : category.join(QStringLiteral(" / ")),
+                      categoryFormat);
+
+    QTextBlockFormat titleBlock;
+    titleBlock.setTopMargin(8);
+    titleBlock.setBottomMargin(8);
+    QTextCharFormat titleFormat;
+    titleFormat.setFontPointSize(size * 1.5);
+    titleFormat.setFontWeight(QFont::Bold);
+    cursor.insertBlock(titleBlock, titleFormat);
+    cursor.insertText(definition.name);
+
+    if (!definition.description.isEmpty())
     {
-        html += QStringLiteral("<p>%1</p>").arg(
-            definition->description.toHtmlEscaped().replace(QLatin1Char('\n'),
-                                                            QStringLiteral("<br>")));
+        cursor.insertBlock(QTextBlockFormat{}, QTextCharFormat{});
+        QTextDocument markdown;
+        markdown.setDefaultFont(document->defaultFont());
+        setDescriptionMarkdown(markdown, definition.description);
+        cursor.insertFragment(QTextDocumentFragment(&markdown));
     }
-    if (definition->inputs.isEmpty())
+
+    QTextBlockFormat inputsBlock;
+    inputsBlock.setTopMargin(12);
+    inputsBlock.setBottomMargin(6);
+    QTextCharFormat headingFormat;
+    headingFormat.setFontPointSize(size * 1.1);
+    headingFormat.setFontWeight(QFont::DemiBold);
+    cursor.insertBlock(inputsBlock, headingFormat);
+    cursor.insertText(tr("Inputs"));
+
+    if (definition.inputs.isEmpty())
     {
-        html += QStringLiteral("<p>%1</p>").arg(tr("This blueprint has no public inputs."));
+        cursor.insertBlock(QTextBlockFormat{}, QTextCharFormat{});
+        cursor.insertText(tr("This blueprint has no public inputs."));
     }
     else
     {
-        html += QStringLiteral("<p><b>%1</b></p><ul>").arg(tr("Inputs"));
-        for (const auto& input : definition->inputs)
+        QString error;
+        const auto workflow = restore(definition, error);
+        QTextTableFormat tableFormat;
+        tableFormat.setBorder(0);
+        tableFormat.setBorderCollapse(true);
+        tableFormat.setCellPadding(0);
+        tableFormat.setWidth(QTextLength(QTextLength::PercentageLength, 100));
+        tableFormat.setColumnWidthConstraints({
+            QTextLength(QTextLength::PercentageLength, 70),
+            QTextLength(QTextLength::PercentageLength, 30)
+        });
+        auto* table = cursor.insertTable(definition.inputs.size(), 2, tableFormat);
+
+        QTextTableCellFormat cellFormat;
+        cellFormat.setTopBorder(1);
+        cellFormat.setTopBorderStyle(QTextFrameFormat::BorderStyle_Solid);
+        cellFormat.setTopBorderBrush(palette.midlight());
+        cellFormat.setTopPadding(5);
+        cellFormat.setBottomPadding(5);
+        QTextCharFormat nameFormat;
+        nameFormat.setFontWeight(QFont::DemiBold);
+        QTextBlockFormat typeBlock;
+        typeBlock.setAlignment(Qt::AlignRight);
+        QTextCharFormat typeFormat;
+        typeFormat.setFontPointSize(size * 0.9);
+        auto typeColor = palette.text().color();
+        typeColor.setAlphaF(0.8);
+        typeFormat.setForeground(typeColor);
+
+        int row = 0;
+        for (const auto& input : definition.inputs)
         {
-            html += QStringLiteral("<li><b>%1</b>").arg(input.name.toHtmlEscaped());
+            auto nameCell = table->cellAt(row, 0);
+            auto typeCell = table->cellAt(row, 1);
+            nameCell.setFormat(cellFormat);
+            typeCell.setFormat(cellFormat);
+            auto name = nameCell.firstCursorPosition();
+            name.insertText(input.name, nameFormat);
             if (!input.description.isEmpty())
             {
-                html += QStringLiteral("<br>") + input.description.toHtmlEscaped();
+                name.insertBlock(QTextBlockFormat{}, QTextCharFormat{});
+                name.insertText(input.description);
             }
-            html += QStringLiteral("</li>");
+            if (workflow)
+            {
+                auto type = typeCell.firstCursorPosition();
+                type.setBlockFormat(typeBlock);
+                type.insertText(inputType(resolve(*workflow, input)), typeFormat);
+            }
+            ++row;
         }
-        html += QStringLiteral("</ul>");
     }
-    m_preview->setHtml(html);
+    m_preview->moveCursor(QTextCursor::Start);
+    m_preview->verticalScrollBar()->setValue(0);
 }
 
 void
@@ -547,7 +781,7 @@ Page::createFromTask(GtTask* source)
 
     Definition definition{newId(), newId(), task->objectName(),
                           captured->toMemento().toByteArray(), {}, {}, {}};
-    if (!editInterface(definition, *captured, this) || !isCurrent(project) ||
+    if (!editInterface(definition, *captured, tr("Create Blueprint"), this) || !isCurrent(project) ||
         !data || data != catalog())
     {
         return;
@@ -758,7 +992,7 @@ Page::editSelected()
     if (!task) return showError(error);
 
     const auto before = writeDefinition(*definition);
-    if (!editInterface(*definition, *task, this) || !data || data != catalog() ||
+    if (!editInterface(*definition, *task, tr("Edit Blueprint"), this) || !data || data != catalog() ||
         writeDefinition(*definition) == before)
     {
         return;

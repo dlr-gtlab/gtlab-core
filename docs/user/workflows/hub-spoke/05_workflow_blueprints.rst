@@ -15,9 +15,10 @@ Create a blueprint
 
 1. Build and test a task in the normal Process Dock.
 2. Open the task's context menu and choose **Create Blueprint…**.
-3. Select the properties to expose. Set an input name, description and optional
-   group in the interface editor. Add a blueprint description to explain what
-   the workflow does. Enter a category such as ``Aerodynamics / Compressors``
+3. In **Description**, use **Write** to explain what the workflow does in
+   Markdown and **Preview** to check how it reads. In **Inputs**, check the
+   properties to expose and give each one a public name, description and
+   optional group. Enter a category such as ``Aerodynamics / Compressors``
    to group related blueprints. Inputs use property types that can be
    restored dynamically, including text, Boolean, integer, double and object
    links.
@@ -38,7 +39,9 @@ Use and share a blueprint
 
 Open the **Blueprints** tab to browse the categories or search by name,
 category or description. Select a blueprint to read its description and see
-which inputs it exposes. Choose **Create Instance…** to use it.
+its public inputs, including their types or units. Drag the divider to adjust
+how much room the catalog and the details have. Choose **Create Instance…**
+at the bottom to use the selected blueprint.
 
 You can also choose **From Blueprint** in the Process Dock's **Add** menu or
 pick a blueprint from the **Blueprints** category under **New Task…**.
@@ -51,10 +54,10 @@ Workflow…** to view the stored workflow. Definition edits apply to future
 instances. Running an instance requires the Workflow Blueprints module and
 the modules used by its stored workflow.
 
-In the **More** menu, use **Export Blueprint…** to share an individual file, then
+In the **⋯** menu, use **Export Blueprint…** to share an individual file, then
 **Import Blueprint…** to add it to another project. In the target project,
 select the project objects the new instance should use. The modules that
 provide the task and calculator types must be installed.
 
-To change the workflow itself, choose **More → Create Editable Task…** on the
+To change the workflow itself, choose **⋯ → Create Editable Task…** on the
 Blueprints tab. Edit and test that task, then create a new blueprint from it.

@@ -16,7 +16,8 @@ namespace gt::blueprints
 {
 class BlueprintTask;
 
-bool editInterface(Definition& definition, GtTask& task, QWidget* parent);
+bool editInterface(Definition& definition, GtTask& task, const QString& title,
+                   QWidget* parent);
 bool configureInputs(BlueprintTask& task, GtProject& scope,
                      const QString& title, const QString& origin, QWidget* parent);
 }

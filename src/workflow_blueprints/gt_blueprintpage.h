@@ -16,7 +16,7 @@
 class GtProject;
 class GtTaskGroup;
 class QAction;
-class QGroupBox;
+class QEvent;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -43,13 +43,18 @@ public:
     void configure(GtTask* task);
     void inspect(GtTask* task);
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
     Catalog* catalog() const;
     GtTaskGroup* currentGroup() const;
     QString selectedDefinition() const;
     void watchProject(GtProject* project);
     void refresh(const QString& preferredId = {});
+    void updateColors();
     void updateActions();
+    void updatePreview(const Definition& definition);
     void createTask(const QString& id, GtTaskGroup* group, bool editable);
     void renameItem(QTreeWidgetItem* item);
     void moveBlueprint(const QString& id, const QStringList& category);
@@ -70,7 +75,6 @@ private:
     QAction* m_delete;
     QAction* m_export;
     QAction* m_import;
-    QGroupBox* m_details;
     QTextBrowser* m_preview;
 };
 }

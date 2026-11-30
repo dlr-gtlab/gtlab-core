@@ -21,6 +21,7 @@ target_link_libraries(GTlabWorkflowBlueprintModel PUBLIC GTlab::Core)
 add_gtlab_module(WorkflowBlueprints MODULE_ID "Workflow Blueprints"
     SOURCES
         gt_workflowblueprintmodule.cpp
+        gt_blueprintdescription.h
         gt_blueprintdialogs.h
         gt_blueprintdialogs.cpp
         gt_blueprintpage.h
