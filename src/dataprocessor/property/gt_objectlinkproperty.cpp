@@ -79,6 +79,43 @@ GtObjectLinkProperty::GtObjectLinkProperty(const QString& ident,
 {
 }
 
+gt::PropertyConfiguration
+GtObjectLinkProperty::configuration() const
+{
+    QVariantList classes;
+    for (const auto& className : m_allowedClasses)
+    {
+        classes.append(className);
+    }
+    return {{QStringLiteral("allowedClasses"), classes},
+            {QStringLiteral("linkFromSuperClasses"),
+             m_linkFromSuperClassesEnabled}};
+}
+
+bool
+GtObjectLinkProperty::applyConfiguration(
+    const gt::PropertyConfiguration& config)
+{
+    const auto classes = config.value(QStringLiteral("allowedClasses"));
+    const auto linkFromSuperClasses =
+        config.value(QStringLiteral("linkFromSuperClasses"));
+    if (config.size() != 2 || classes.userType() != QMetaType::QVariantList ||
+        linkFromSuperClasses.userType() != QMetaType::Bool)
+    {
+        return false;
+    }
+
+    QStringList classNames;
+    for (const auto& entry : classes.toList())
+    {
+        if (entry.userType() != QMetaType::QString) return false;
+        classNames.append(entry.toString());
+    }
+
+    setClassRules(std::move(classNames), linkFromSuperClasses.toBool());
+    return true;
+}
+
 QVariant
 GtObjectLinkProperty::valueToVariant(const QString& unit, bool* success) const
 {
@@ -96,17 +133,25 @@ GtObjectLinkProperty::setValueFromVariant(const QVariant& val,
 }
 
 void
-GtObjectLinkProperty::setAllowedClasses(QStringList allowedClasses)
+GtObjectLinkProperty::setAllowedClasses(QStringList classNames)
 {
-    m_allowedClasses = std::move(allowedClasses);
+    setClassRules(std::move(classNames), m_linkFromSuperClassesEnabled);
+}
 
-    if (auto* obj = linkedObject())
-    {
-        if (!isAllowed(*obj))
-        {
-            m_value.clear();
-        }
-    }
+void
+GtObjectLinkProperty::setClassRules(QStringList classNames,
+                                    bool allowSubclasses)
+{
+    const bool rulesChanged = m_allowedClasses != classNames ||
+                              m_linkFromSuperClassesEnabled != allowSubclasses;
+    m_allowedClasses = std::move(classNames);
+    m_linkFromSuperClassesEnabled = allowSubclasses;
+
+    const auto* target = linkedObject();
+    const bool clearLink = target && !isAllowed(*target);
+    if (clearLink) m_value.clear();
+
+    if (rulesChanged || clearLink) emit changed();
 }
 
 GtObject*
@@ -131,6 +176,12 @@ GtObjectLinkProperty::linkedObject(const GtObject* root) const
 {
     return const_cast<GtObjectLinkProperty*>(this)
            ->linkedObject(const_cast<GtObject*>(root));
+}
+
+void
+GtObjectLinkProperty::setOwner(GtObject* owner)
+{
+    m_obj = owner;
 }
 
 GtObject*

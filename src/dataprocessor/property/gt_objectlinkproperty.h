@@ -27,6 +27,8 @@ class GT_DATAMODEL_EXPORT GtObjectLinkProperty : public GtProperty<QString>
 {
     Q_OBJECT
 
+    friend class GtObject;
+
 public:
     /**
      * @brief Constructor.
@@ -66,6 +68,9 @@ public:
                          const QStringList& allowedClasses,
                          bool linkFromSuperClassesEnabled = false);
 
+    gt::PropertyConfiguration configuration() const override;
+    bool applyConfiguration(const gt::PropertyConfiguration& config) override;
+
     /**
      * @brief Overloaded function to convert internal property value to
      * QVariant. Value is converted based on given unit.
@@ -89,7 +94,7 @@ public:
                              const QString& unit) override;
 
     /**
-     * @brief linkedObject
+     * @brief Resolves the target in the given root or the owner's tree.
      * @return
      */
     GtObject* linkedObject(GtObject* root = nullptr);
@@ -102,7 +107,7 @@ public:
     GtObject* object() const;
 
     /**
-     * @brief linkedObjectUUID
+     * @brief Returns the stored UUID, even if the target cannot be resolved.
      * @return
      */
     QString linkedObjectUUID() const;
@@ -114,10 +119,10 @@ public:
     const QStringList& allowedClasses() const;
 
     /**
-     * @brief Sets the list of allowed classes
-     * @param allowedClasses Allowed classes
+     * @brief Sets the allowed classes and notifies listeners of changes.
+     * @param classNames Allowed classes
      */
-    void setAllowedClasses(QStringList allowedClasses);
+    void setAllowedClasses(QStringList classNames);
 
     /**
      * @brief linkFromSuperClass
@@ -155,6 +160,9 @@ protected:
 
     bool m_linkFromSuperClassesEnabled;
 
+private:
+    void setOwner(GtObject* owner);
+    void setClassRules(QStringList classNames, bool allowSubclasses);
 };
 
 #endif // GTOBJECTLINKPROPERTY_H
