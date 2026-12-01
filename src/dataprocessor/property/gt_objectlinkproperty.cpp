@@ -112,8 +112,7 @@ GtObjectLinkProperty::applyConfiguration(
         classNames.append(entry.toString());
     }
 
-    m_linkFromSuperClassesEnabled = linkFromSuperClasses.toBool();
-    setAllowedClasses(std::move(classNames));
+    setClassRules(std::move(classNames), linkFromSuperClasses.toBool());
     return true;
 }
 
@@ -136,31 +135,27 @@ GtObjectLinkProperty::setValueFromVariant(const QVariant& val,
 void
 GtObjectLinkProperty::setAllowedClasses(QStringList classNames)
 {
-    m_allowedClasses = std::move(classNames);
+    setClassRules(std::move(classNames), m_linkFromSuperClassesEnabled);
+}
 
-    if (const auto* obj = findLinkedObject(nullptr))
-    {
-        if (!isAllowed(*obj))
-        {
-            m_value.clear();
-        }
-    }
+void
+GtObjectLinkProperty::setClassRules(QStringList classNames,
+                                    bool allowSubclasses)
+{
+    const bool rulesChanged = m_allowedClasses != classNames ||
+                              m_linkFromSuperClassesEnabled != allowSubclasses;
+    m_allowedClasses = std::move(classNames);
+    m_linkFromSuperClassesEnabled = allowSubclasses;
+
+    const auto* target = linkedObject();
+    const bool clearLink = target && !isAllowed(*target);
+    if (clearLink) m_value.clear();
+
+    if (rulesChanged || clearLink) emit changed();
 }
 
 GtObject*
 GtObjectLinkProperty::linkedObject(GtObject* root)
-{
-    auto* target = findLinkedObject(root);
-    // A dynamic target may only become available after restoration.
-    if (target && !propertyFactoryTypeId().isEmpty() && !isAllowed(*target))
-    {
-        return nullptr;
-    }
-    return target;
-}
-
-GtObject*
-GtObjectLinkProperty::findLinkedObject(GtObject* root)
 {
     if (m_value.isEmpty()) return nullptr;
 
@@ -181,6 +176,12 @@ GtObjectLinkProperty::linkedObject(const GtObject* root) const
 {
     return const_cast<GtObjectLinkProperty*>(this)
            ->linkedObject(const_cast<GtObject*>(root));
+}
+
+void
+GtObjectLinkProperty::setOwner(GtObject* owner)
+{
+    m_obj = owner;
 }
 
 GtObject*

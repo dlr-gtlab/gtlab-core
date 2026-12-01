@@ -95,7 +95,6 @@ public:
 
     /**
      * @brief Resolves the target in the given root or the owner's tree.
-     * Dynamic links resolve only to targets allowed by their class rules.
      * @return
      */
     GtObject* linkedObject(GtObject* root = nullptr);
@@ -120,7 +119,7 @@ public:
     const QStringList& allowedClasses() const;
 
     /**
-     * @brief Sets the list of allowed classes
+     * @brief Sets the allowed classes and notifies listeners of changes.
      * @param classNames Allowed classes
      */
     void setAllowedClasses(QStringList classNames);
@@ -162,7 +161,8 @@ protected:
     bool m_linkFromSuperClassesEnabled;
 
 private:
-    GtObject* findLinkedObject(GtObject* root);
+    void setOwner(GtObject* owner);
+    void setClassRules(QStringList classNames, bool allowSubclasses);
 };
 
 #endif // GTOBJECTLINKPROPERTY_H

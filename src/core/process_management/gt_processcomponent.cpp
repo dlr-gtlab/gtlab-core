@@ -373,17 +373,7 @@ GtProcessComponent::setSkipped(bool val)
 QString
 GtProcessComponent::dataHelper(GtObjectLinkProperty& prop) const
 {
-    const auto uuid = prop.linkedObjectUUID();
-    if (!prop.propertyFactoryTypeId().isEmpty())
-    {
-        for (const auto& target : pimpl->linkedObjects)
-        {
-            if (!target) break;
-            if (target->uuid() == uuid)
-                return prop.isAllowed(*target) ? uuid : QString{};
-        }
-    }
-    return uuid;
+    return prop.linkedObjectUUID();
 }
 
 GtObjectPath

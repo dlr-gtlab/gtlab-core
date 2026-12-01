@@ -97,16 +97,14 @@ GtCalculator::exec()
             GtObject* linkedObj =
                 runnable()->data<GtObject*>(objLink->linkedObjectUUID());
 
-            if (linkedObj && (objLink->propertyFactoryTypeId().isEmpty() ||
-                              objLink->isAllowed(*linkedObj)))
+            if (linkedObj)
             {
                 // linked object found -> store inside list
                 linkedObjects().append(linkedObj);
             }
             else
             {
-                gtDebug() << QObject::tr(
-                    "No valid linked object found in runnable");
+                gtDebug() << QObject::tr("Linked object not found in runnable");
             }
         }
         else if (const GtObjectPathProperty* objPath =

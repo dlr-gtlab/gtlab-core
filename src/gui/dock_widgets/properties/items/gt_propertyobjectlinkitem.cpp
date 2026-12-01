@@ -51,13 +51,14 @@ GtPropertyObjectLinkItem::data(int column, int role) const
         {
             if (column == 2)
             {
+                const QString uuid = objectLinkProperty()->linkedObjectUUID();
+
                 if (!scope())
                 {
                     return QVariant();
                 }
 
-                const auto* linkedObject =
-                    objectLinkProperty()->linkedObject(scope());
+                GtObject* linkedObject = scope()->getObjectByUuid(uuid);
 
                 if (!linkedObject)
                 {

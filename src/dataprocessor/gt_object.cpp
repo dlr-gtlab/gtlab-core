@@ -48,25 +48,6 @@ propertyConnectionsInTree(GtObject& object)
     return root->findChildren<GtPropertyConnection*>();
 }
 
-void
-remapDynamicObjectLinks(GtObjectMemento& memento,
-                        const GtObjectUUIDMap& uuidMap)
-{
-    for (auto& definition : memento.dynamicProperties)
-    {
-        auto& data = definition.propertyData;
-        if (definition.typeId != QStringLiteral("gtlab.core.object-link") ||
-            data.data().userType() != QMetaType::QString)
-            continue;
-
-        const auto copiedUuid = uuidMap.copiedUuid(data.data().toString());
-        if (!copiedUuid.isEmpty()) data.setData(copiedUuid);
-    }
-
-    for (auto& child : memento.childObjects)
-        remapDynamicObjectLinks(child, uuidMap);
-}
-
 /**
      * @brief Validates the identifiers in a property tree.
      *
@@ -276,9 +257,6 @@ GtObject::copyClone(bool cloneObject, GtObjectUUIDMap* uuidMap) const
     }
 
     // generate memento
-    GtObjectUUIDMap localUuidMap;
-    if (!cloneObject && !uuidMap) uuidMap = &localUuidMap;
-
     GtObjectIO objectIO;
     GtObjectMemento memento = objectIO.toMementoImpl(this, cloneObject, uuidMap);
 
@@ -286,9 +264,6 @@ GtObject::copyClone(bool cloneObject, GtObjectUUIDMap* uuidMap) const
     {
         return nullptr;
     }
-
-    // Both ends of a link can be anywhere in the copied subtree.
-    if (!cloneObject) remapDynamicObjectLinks(memento, *uuidMap);
 
     return memento.restore_unique(fac).release();
 }
@@ -1170,7 +1145,7 @@ GtObject::connectProperty(GtAbstractProperty& property)
         // A dynamic link is created before its owning object is available.
         if (auto* link = qobject_cast<GtObjectLinkProperty*>(&property))
         {
-            link->m_obj = this;
+            link->setOwner(this);
         }
     }
 
