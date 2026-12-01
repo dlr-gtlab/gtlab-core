@@ -50,38 +50,51 @@ dynamicPropertyHashHelper(const DynamicPropertyData& property,
     hash.addData(record);
 }
 
-enum class MissingChildPolicy
+enum class RestorePolicy
 {
-    Ignore,
-    Reject
+    // Ignore unknown child IDs. If a value cannot be restored,
+    // continue with the remaining properties.
+    BestEffort,
+    // Stop at the first unknown child ID or invalid value.
+    Strict
 };
 
-/** Restore values/activation recursively. Static schemas tolerate obsolete
-     * child IDs; dynamic definitions require every serialized child to exist.
-     * STRUCT_T nodes carry children only and have no scalar value to restore.
+/** Restore values/activation recursively. STRUCT_T nodes carry children
+     * only and have no scalar value to restore. In @c BestEffort mode a
+     * missing child or an invalid value does not abort the restore of the
+     * remaining properties, but the call still returns @c false so that
+     * the caller can log a warning.
      */
 bool
 restorePropertyData(GtAbstractProperty& property, const PD& data,
-                    MissingChildPolicy missingChildren)
+                    RestorePolicy policy)
 {
+    bool success = true;
+
     property.setActive(data.isActive);
     if (data.type() != PD::STRUCT_T &&
         !property.setValueFromVariant(data.data()))
     {
-        return false;
+        if (policy == RestorePolicy::Strict) return false;
+        success = false;
     }
+
     for (const auto& childData : data.childProperties)
     {
         auto* child = property.findProperty(childData.name);
         if (!child)
         {
-            if (missingChildren == MissingChildPolicy::Reject) return false;
+            if (policy == RestorePolicy::Strict) return false;
             continue;
         }
-        if (!restorePropertyData(*child, childData, missingChildren))
-            return false;
+        if (!restorePropertyData(*child, childData, policy))
+        {
+            if (policy == RestorePolicy::Strict) return false;
+            success = false;
+        }
     }
-    return true;
+
+    return success;
 }
 
 /// Compare complete serialized trees without relying on cached hashes.
@@ -533,7 +546,7 @@ readProperty(const PD& p, GtObject& obj)
 
     if (prop)
     {
-        if (!restorePropertyData(*prop, p, MissingChildPolicy::Ignore))
+        if (!restorePropertyData(*prop, p, RestorePolicy::BestEffort))
             return false;
         // TODO: should this be set by the reader ???
         //prop->setOptional(p.isOptional);
@@ -575,33 +588,22 @@ readProperties(const GtObjectMemento& memento,
     }
 }
 
-void gt::importStructEntryFromMemento(const PD& propStruct,
-                                  // cppcheck-suppress constParameter
-                                  GtPropertyStructInstance& structEntry)
+void
+gt::importStructEntryFromMemento(const PD& propStruct,
+                                 // cppcheck-suppress constParameter
+                                 GtPropertyStructInstance& structEntry)
 {
     assert(propStruct.type() == PD::STRUCT_T);
 
-    auto const & membersInMemento = propStruct.childProperties;
-
-    // copy all member values into the new entry
-    for (auto& member : structEntry.properties())
+    // Restore member values recursively so that nested sub-properties
+    // (e.g. values inside GtModeProperty branches) are restored as well.
+    // This matches the behavior of readProperties() for regular properties.
+    if (!restorePropertyData(structEntry, propStruct,
+                             RestorePolicy::BestEffort))
     {
-        if (!member) continue;
-
-        auto prop = GtObjectMemento::findPropertyByName(membersInMemento,
-                                                        member->ident());
-
-        if (prop)
-        {
-            member->setValueFromVariant(prop->data());
-            member->setActive(prop->isActive);
-        }
-        else
-        {
-            // property does not exist
-            gtError() << "Property '" << member->ident()
-                      << "' does not exist in memento";
-        }
+        gtWarning() << QObject::tr("Failed to restore struct entry of type '%1'"
+                                   " from memento")
+                           .arg(structEntry.typeName());
     }
 }
 
@@ -905,7 +907,7 @@ GtObjectMemento::mergeDynamicPropertiesTo(
         if (!qobject_cast<GtDummyProperty*>(candidate) &&
             !definition.propertyData.name.isEmpty() &&
             !restorePropertyData(*candidate, definition.propertyData,
-                                 MissingChildPolicy::Reject))
+                                 RestorePolicy::Strict))
             return false;
 
         // Retain compatible instances so clients keep their pointers/connections.
@@ -934,7 +936,7 @@ GtObjectMemento::mergeDynamicPropertiesTo(
             qobject_cast<GtDummyProperty*>(entry.first))
             continue;
         if (!restorePropertyData(*entry.first, *entry.second,
-                                 MissingChildPolicy::Reject))
+                                 RestorePolicy::Strict))
             return false;
     }
     return true;

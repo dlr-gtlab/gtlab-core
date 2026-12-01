@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Regression fixes compared to 2.1.0-alpha.2**:
   - Fixed the connection of monitoring properties in the connection editor which was mistakenly allowed - #1668
   - Fixed registration of properties with an empty identifier - #1684
+- Fixed restoring of sub properties in struct properties - #1679
   
 ### Added
  - Support to allow more customization of a collection - #1549
