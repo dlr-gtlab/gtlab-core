@@ -94,7 +94,8 @@ public:
                              const QString& unit) override;
 
     /**
-     * @brief linkedObject
+     * @brief Resolves the target in the given root or the owner's tree.
+     * Dynamic links resolve only to targets allowed by their class rules.
      * @return
      */
     GtObject* linkedObject(GtObject* root = nullptr);
@@ -107,7 +108,7 @@ public:
     GtObject* object() const;
 
     /**
-     * @brief linkedObjectUUID
+     * @brief Returns the stored UUID, even if the target cannot be resolved.
      * @return
      */
     QString linkedObjectUUID() const;
@@ -160,6 +161,8 @@ protected:
 
     bool m_linkFromSuperClassesEnabled;
 
+private:
+    GtObject* findLinkedObject(GtObject* root);
 };
 
 #endif // GTOBJECTLINKPROPERTY_H

@@ -105,15 +105,15 @@ GtObjectLinkProperty::applyConfiguration(
         return false;
     }
 
-    QStringList allowedClasses;
+    QStringList classNames;
     for (const auto& entry : classes.toList())
     {
         if (entry.userType() != QMetaType::QString) return false;
-        allowedClasses.append(entry.toString());
+        classNames.append(entry.toString());
     }
 
     m_linkFromSuperClassesEnabled = linkFromSuperClasses.toBool();
-    setAllowedClasses(std::move(allowedClasses));
+    setAllowedClasses(std::move(classNames));
     return true;
 }
 
@@ -138,7 +138,7 @@ GtObjectLinkProperty::setAllowedClasses(QStringList classNames)
 {
     m_allowedClasses = std::move(classNames);
 
-    if (auto* obj = linkedObject())
+    if (const auto* obj = findLinkedObject(nullptr))
     {
         if (!isAllowed(*obj))
         {
@@ -149,6 +149,18 @@ GtObjectLinkProperty::setAllowedClasses(QStringList classNames)
 
 GtObject*
 GtObjectLinkProperty::linkedObject(GtObject* root)
+{
+    auto* target = findLinkedObject(root);
+    // A dynamic target may only become available after restoration.
+    if (target && !propertyFactoryTypeId().isEmpty() && !isAllowed(*target))
+    {
+        return nullptr;
+    }
+    return target;
+}
+
+GtObject*
+GtObjectLinkProperty::findLinkedObject(GtObject* root)
 {
     if (m_value.isEmpty()) return nullptr;
 

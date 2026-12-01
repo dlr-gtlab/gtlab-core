@@ -100,22 +100,7 @@ GtPropertyObjectLinkEditor::setScope(GtObject* scope)
 bool
 GtPropertyObjectLinkEditor::validObjectSelected()
 {
-    if (!m_prop)
-    {
-        return false;
-    }
-
-    if (!m_scope)
-    {
-        return false;
-    }
-
-    if (!m_scope->getObjectByUuid(m_prop->linkedObjectUUID()))
-    {
-        return false;
-    }
-
-    return true;
+    return selectedObject() != nullptr;
 }
 
 GtObject*
@@ -131,7 +116,7 @@ GtPropertyObjectLinkEditor::selectedObject()
         return nullptr;
     }
 
-    return m_scope->getObjectByUuid(m_prop->linkedObjectUUID());
+    return m_prop->linkedObject(m_scope);
 }
 
 void
@@ -139,17 +124,9 @@ GtPropertyObjectLinkEditor::updateText()
 {
     QString txt = QStringLiteral("-");
 
-    if (m_prop && m_scope)
+    if (const auto* target = selectedObject())
     {
-        const QString uuid = m_prop->linkedObjectUUID();
-
-        GtObject* linkedObject = m_scope->getObjectByUuid(uuid);
-
-        if (linkedObject)
-        {
-
-            txt = linkedObject->objectName();
-        }
+        txt = target->objectName();
     }
 
     m_objectId->setText(txt);
@@ -261,9 +238,11 @@ GtPropertyObjectLinkEditor::setPropertyValue(const QString& val)
 void
 GtPropertyObjectLinkEditor::findObject()
 {
-    QString uuid = m_prop->getVal();
+    if (!m_prop) return;
 
-    if (uuid.isEmpty())
+    const QString uuid = m_prop->getVal();
+    if (uuid.isEmpty() ||
+        (!m_prop->propertyFactoryTypeId().isEmpty() && !selectedObject()))
     {
         return;
     }

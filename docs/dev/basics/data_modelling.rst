@@ -223,6 +223,9 @@ loading saved objects.
 ``nullptr`` source before passing it to ``addDynamicProperty()``. GTlab binds
 the link to the owning object on attachment and on restoration. The linked
 UUID, allowed target classes and subclass matching policy are persisted.
+Only targets that satisfy the class rules are resolved. When copying an object
+tree with :cpp:func:`GtObject::copy`, links within the copied tree resolve to
+their copies. Links to objects outside the tree keep their UUIDs.
 
 There are some functionalities that are independent of the property type:
 

@@ -15,6 +15,7 @@
 #include "gt_objectfactory.h"
 #include "gt_labeldata.h"
 #include "gt_objectmemento.h"
+#include "gt_objectuuidmap.h"
 
 struct TestFactory : public GtAbstractObjectFactory
 {
@@ -199,6 +200,7 @@ TEST_F(TestObjectLinkProperty, setAllowedClasses_clears_linked_object)
     });
 
     EXPECT_EQ(prop.linkedObject(), nullptr);
+    EXPECT_TRUE(prop.linkedObjectUUID().isEmpty());
 }
 
 TEST_F(TestObjectLinkProperty, canConnect)
@@ -267,4 +269,95 @@ TEST_F(TestObjectLinkProperty, dynamicLinkRestoresOwnerAndClassRulesFromXml)
     EXPECT_TRUE(restoredLink->linkFromSuperClass());
     EXPECT_TRUE(restoredLink->isAllowed(*restoredTarget));
     EXPECT_FALSE(restoredLink->isAllowed(GT_CLASSNAME(GtObject)));
+}
+
+TEST_F(TestObjectLinkProperty, restoredDynamicLinkRejectsDisallowedTarget)
+{
+    const auto id = QStringLiteral("runtimeLink");
+    const QStringList allowed{GT_CLASSNAME(GtObjectGroup)};
+
+    GtObjectGroup root;
+    auto* owner = new GtObjectGroup;
+    auto* target = new GtLabelData;
+    ASSERT_TRUE(root.appendChild(owner));
+    ASSERT_TRUE(root.appendChild(target));
+    // The target inherits GtObjectGroup, but subclass matching is disabled.
+    ASSERT_TRUE(
+        owner->addDynamicProperty(std::make_unique<GtObjectLinkProperty>(
+            id, id, QString{}, target->uuid(), nullptr, allowed)));
+
+    GtObjectMemento snapshot(root.toMemento().toByteArray());
+    const auto restored =
+        snapshot.restore_unique<GtObjectGroup>(gtObjectFactory);
+    ASSERT_TRUE(restored);
+    auto* restoredOwner = restored->getObjectByUuid(owner->uuid());
+    ASSERT_NE(restoredOwner, nullptr);
+    ASSERT_NE(restored->getObjectByUuid(target->uuid()), nullptr);
+    const auto* link =
+        qobject_cast<GtObjectLinkProperty*>(restoredOwner->findProperty(id));
+    ASSERT_NE(link, nullptr);
+    EXPECT_EQ(link->linkedObjectUUID(), target->uuid());
+    EXPECT_EQ(link->linkedObject(), nullptr);
+    EXPECT_EQ(link->linkedObject(restored.get()), nullptr);
+}
+
+TEST_F(TestObjectLinkProperty, copyRemapsOnlyDynamicLinksWithinSubtree)
+{
+    const auto internalId = QStringLiteral("internalLink");
+    const auto externalId = QStringLiteral("externalLink");
+    const auto ownerName = QStringLiteral("Owner");
+    const auto targetName = QStringLiteral("Internal Target");
+    const QStringList allowed{GT_CLASSNAME(GtObjectGroup)};
+
+    GtObjectGroup root;
+    auto* subtree = new GtObjectGroup;
+    auto* owner = new GtObjectGroup;
+    auto* internalTarget = new GtObjectGroup;
+    auto* externalTarget = new GtObjectGroup;
+    owner->setObjectName(ownerName);
+    internalTarget->setObjectName(targetName);
+    ASSERT_TRUE(root.appendChild(subtree));
+    ASSERT_TRUE(root.appendChild(externalTarget));
+    ASSERT_TRUE(subtree->appendChild(owner));
+    ASSERT_TRUE(subtree->appendChild(internalTarget));
+    ASSERT_TRUE(
+        owner->addDynamicProperty(std::make_unique<GtObjectLinkProperty>(
+            internalId, internalId, QString{}, internalTarget->uuid(), nullptr,
+            allowed)));
+    ASSERT_TRUE(
+        owner->addDynamicProperty(std::make_unique<GtObjectLinkProperty>(
+            externalId, externalId, QString{}, externalTarget->uuid(), nullptr,
+            allowed)));
+
+    std::unique_ptr<GtObject> copyWithoutMap(subtree->copy());
+    ASSERT_TRUE(copyWithoutMap);
+    auto* internalOwner = copyWithoutMap->findDirectChild(ownerName);
+    auto* targetWithoutMap = copyWithoutMap->findDirectChild(targetName);
+    ASSERT_NE(internalOwner, nullptr);
+    ASSERT_NE(targetWithoutMap, nullptr);
+    const auto* linkWithoutMap = qobject_cast<GtObjectLinkProperty*>(
+        internalOwner->findProperty(internalId));
+    ASSERT_NE(linkWithoutMap, nullptr);
+    EXPECT_EQ(linkWithoutMap->linkedObject(), targetWithoutMap);
+
+    GtObjectUUIDMap uuidMap;
+    std::unique_ptr<GtObject> copy(subtree->copy(uuidMap));
+    ASSERT_TRUE(copy);
+    auto* copiedOwner =
+        copy->getObjectByUuid(uuidMap.copiedUuid(owner->uuid()));
+    ASSERT_NE(copiedOwner, nullptr);
+    auto* copiedTarget =
+        copy->getObjectByUuid(uuidMap.copiedUuid(internalTarget->uuid()));
+    ASSERT_NE(copiedTarget, nullptr);
+    const auto* internalLink = qobject_cast<GtObjectLinkProperty*>(
+        copiedOwner->findProperty(internalId));
+    const auto* externalLink = qobject_cast<GtObjectLinkProperty*>(
+        copiedOwner->findProperty(externalId));
+    ASSERT_NE(internalLink, nullptr);
+    ASSERT_NE(externalLink, nullptr);
+    EXPECT_EQ(internalLink->linkedObject(), copiedTarget);
+    ASSERT_TRUE(root.appendChild(copy.get()));
+    copy.release();
+    EXPECT_EQ(internalLink->linkedObject(), copiedTarget);
+    EXPECT_EQ(externalLink->linkedObject(), externalTarget);
 }

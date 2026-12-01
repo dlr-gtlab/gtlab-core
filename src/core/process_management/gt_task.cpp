@@ -116,10 +116,11 @@ GtTask::exec()
             // object link property found
             auto* obj = runnable->data<GtObject*>(linkProp->linkedObjectUUID());
 
-            if (!obj)
+            if (!obj || (!linkProp->propertyFactoryTypeId().isEmpty() &&
+                         !linkProp->isAllowed(*obj)))
             {
                 gtWarning().medium()
-                    << tr("Linked object for '%1' not found in runnable")
+                    << tr("No valid linked object for '%1' found in runnable")
                            .arg(linkProp->objectName());
                 continue;
             }
