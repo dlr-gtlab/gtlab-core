@@ -134,9 +134,9 @@ GtObjectLinkProperty::setValueFromVariant(const QVariant& val,
 }
 
 void
-GtObjectLinkProperty::setAllowedClasses(QStringList allowedClasses)
+GtObjectLinkProperty::setAllowedClasses(QStringList classNames)
 {
-    m_allowedClasses = std::move(allowedClasses);
+    m_allowedClasses = std::move(classNames);
 
     if (auto* obj = linkedObject())
     {

@@ -120,9 +120,9 @@ public:
 
     /**
      * @brief Sets the list of allowed classes
-     * @param allowedClasses Allowed classes
+     * @param classNames Allowed classes
      */
-    void setAllowedClasses(QStringList allowedClasses);
+    void setAllowedClasses(QStringList classNames);
 
     /**
      * @brief linkFromSuperClass
