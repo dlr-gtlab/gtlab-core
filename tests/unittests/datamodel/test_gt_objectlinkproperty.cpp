@@ -250,7 +250,8 @@ TEST_F(TestObjectLinkProperty, dynamicLinkRestoresOwnerAndClassRulesFromXml)
     EXPECT_EQ(added->linkedObject(), target);
 
     GtObjectMemento snapshot(root.toMemento().toByteArray());
-    const auto restored = snapshot.restore_unique<GtObjectGroup>(gtObjectFactory);
+    const auto restored =
+        snapshot.restore_unique<GtObjectGroup>(gtObjectFactory);
     ASSERT_TRUE(restored);
     auto* restoredOwner = restored->getObjectByUuid(owner->uuid());
     auto* restoredTarget = restored->getObjectByUuid(target->uuid());

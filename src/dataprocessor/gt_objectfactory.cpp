@@ -37,8 +37,10 @@ GtObjectFactory::GtObjectFactory(QObject* parent) : QObject(parent)
         QStringLiteral("gtlab.core.double"), GtDoubleProperty::staticMetaObject,
         [](const QString& id) { return new GtDoubleProperty(id, id); });
     registerPropertyFactory(
-        QStringLiteral("gtlab.core.object-link"), GtObjectLinkProperty::staticMetaObject,
-        [](const QString& id) { return new GtObjectLinkProperty(id, id, {}, nullptr, {}); });
+        QStringLiteral("gtlab.core.object-link"),
+        GtObjectLinkProperty::staticMetaObject, [](const QString& id) {
+            return new GtObjectLinkProperty(id, id, {}, nullptr, {});
+        });
 
     registerClass(GT_METADATA(GtObjectGroup), coreModuleId());
     registerClass(GT_METADATA(GtLabel), coreModuleId());

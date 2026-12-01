@@ -88,14 +88,17 @@ GtObjectLinkProperty::configuration() const
         classes.append(className);
     }
     return {{QStringLiteral("allowedClasses"), classes},
-            {QStringLiteral("linkFromSuperClasses"), m_linkFromSuperClassesEnabled}};
+            {QStringLiteral("linkFromSuperClasses"),
+             m_linkFromSuperClassesEnabled}};
 }
 
 bool
-GtObjectLinkProperty::applyConfiguration(const gt::PropertyConfiguration& config)
+GtObjectLinkProperty::applyConfiguration(
+    const gt::PropertyConfiguration& config)
 {
     const auto classes = config.value(QStringLiteral("allowedClasses"));
-    const auto linkFromSuperClasses = config.value(QStringLiteral("linkFromSuperClasses"));
+    const auto linkFromSuperClasses =
+        config.value(QStringLiteral("linkFromSuperClasses"));
     if (config.size() != 2 || classes.userType() != QMetaType::QVariantList ||
         linkFromSuperClasses.userType() != QMetaType::Bool)
     {
