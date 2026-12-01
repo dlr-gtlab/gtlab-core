@@ -40,6 +40,8 @@ class GtPropertyStructInstance;
  */
 class GT_DATAMODEL_EXPORT GtObjectMemento
 {
+    friend class GtObject;
+
 public:
     /**
      * @brief Creates a memento of a GtObject
@@ -122,21 +124,11 @@ public:
     {
         std::unique_ptr<T> retval{};
 
-        if (!factory)
-        {
-            gtFatal() << QObject::tr("no factory set!")
-                      << QStringLiteral("(") << className()
-                      << QStringLiteral(")");
-            return retval;
-        }
-
-        std::unique_ptr<GtObject> tmp = toObject(*factory);
+        auto tmp = restoreObject(
+            factory, GtObject::PropertyConnectionInitialization::Automatic);
 
         if (!tmp)
         {
-            gtWarning() << QObject::tr("object not properly restored!")
-                        << QStringLiteral("(object: '%1', class: '%2'")
-                               .arg(ident(), className());
             return retval;
         }
 
@@ -343,16 +335,25 @@ public:
     QVector<GtObjectMemento> childObjects;
 
 private:
-    bool mergeTo(GtObject& obj, GtAbstractObjectFactory* factory) const;
+    using ConnectionInitialization = GtObject::PropertyConnectionInitialization;
+
+    std::unique_ptr<GtObject> restoreObject(
+        GtAbstractObjectFactory* factory,
+        ConnectionInitialization initialization) const;
+
+    bool mergeTo(GtObject& obj, GtAbstractObjectFactory* factory,
+                 ConnectionInitialization initialization) const;
 
     /**
      * @brief Creates a new object and adds it to the given parent
      *
      * @param factory An object factory to create object instances
      * @param parent Pointer to the parent object
+     * @param initialization Property connection initialization policy
      * @return A pointer to an object or nullptr, if it could not be created.
      */
-    GtObject* toObject(GtAbstractObjectFactory& factory, GtObject* parent) const;
+    GtObject* toObject(GtAbstractObjectFactory& factory, GtObject* parent,
+                       ConnectionInitialization initialization) const;
 
     QString m_className, m_uuid, m_ident;
 

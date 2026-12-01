@@ -34,6 +34,7 @@
 #include <QUuid>
 #include <QThread>
 
+#include <QScopedValueRollback>
 #include <QSet>
 
 namespace
@@ -125,6 +126,8 @@ struct GtObject::Impl
 
     /// Object flags
     GtObject::ObjectFlags objectFlags;
+
+    bool propertyConnectionInitializationDeferred{false};
 
     /// factory
     GtAbstractObjectFactory* factory;
@@ -239,7 +242,8 @@ GtObject::revertDiff(GtObjectMementoDiff& diff)
 }
 
 GtObject*
-GtObject::copyClone(bool cloneObject, GtObjectUUIDMap* uuidMap) const
+GtObject::copyClone(bool cloneObject, GtObjectUUIDMap* uuidMap,
+                    PropertyConnectionInitialization initialization) const
 {
     auto* fac = pimpl->factory;
 
@@ -265,22 +269,30 @@ GtObject::copyClone(bool cloneObject, GtObjectUUIDMap* uuidMap) const
         return nullptr;
     }
 
-    return memento.restore_unique(fac).release();
+    return memento.restoreObject(fac, initialization).release();
 }
 
 
 GtObject*
 GtObject::copy() const
 {
-    return copyClone(false, nullptr);
+    return copyClone(false, nullptr,
+                     PropertyConnectionInitialization::Automatic);
 }
 
 GtObject*
 GtObject::copy(GtObjectUUIDMap& uuidMap) const
 {
+    return copy(uuidMap, PropertyConnectionInitialization::Automatic);
+}
+
+GtObject*
+GtObject::copy(GtObjectUUIDMap& uuidMap,
+               PropertyConnectionInitialization initialization) const
+{
     uuidMap.clear();
 
-    auto* result = copyClone(false, &uuidMap);
+    auto* result = copyClone(false, &uuidMap, initialization);
 
     if(!result)
     {
@@ -293,7 +305,8 @@ GtObject::copy(GtObjectUUIDMap& uuidMap) const
 GtObject*
 GtObject::clone() const
 {
-    return copyClone(true, nullptr);
+    return copyClone(true, nullptr,
+                     PropertyConnectionInitialization::Automatic);
 }
 
 bool
@@ -1332,6 +1345,22 @@ GtObject::registerSilentProperty(GtAbstractProperty& property,
 {
     property.setCategory(cat);
     return registerSilentProperty(property);
+}
+
+void
+GtObject::notifyObjectDataMerged(
+    PropertyConnectionInitialization initialization)
+{
+    QScopedValueRollback<bool> restoreInitialization(
+        pimpl->propertyConnectionInitializationDeferred,
+        initialization == PropertyConnectionInitialization::Deferred);
+    onObjectDataMerged();
+}
+
+bool
+GtObject::propertyConnectionInitializationDeferred() const
+{
+    return pimpl->propertyConnectionInitializationDeferred;
 }
 
 void

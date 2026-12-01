@@ -339,6 +339,11 @@ GtTask::selectedProcessRunner() const
 void
 GtTask::onObjectDataMerged()
 {
+    if (propertyConnectionInitializationDeferred())
+    {
+        return;
+    }
+
     foreach (GtPropertyConnection* connection,
              findDirectChildren<GtPropertyConnection*>())
     {

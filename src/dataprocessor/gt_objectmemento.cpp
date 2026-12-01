@@ -709,13 +709,36 @@ mergeAllPropertyContainers(const GtObjectMemento& memento, GtObject& obj)
 }
 
 std::unique_ptr<GtObject>
+GtObjectMemento::restoreObject(GtAbstractObjectFactory* factory,
+                               ConnectionInitialization initialization) const
+{
+    if (!factory)
+    {
+        gtFatal() << QObject::tr("no factory set!") << QStringLiteral("(")
+                  << className() << QStringLiteral(")");
+        return nullptr;
+    }
+
+    std::unique_ptr<GtObject> obj(toObject(*factory, nullptr, initialization));
+    if (!obj)
+    {
+        gtWarning() << QObject::tr("object not properly restored!")
+                    << QStringLiteral("(object: '%1', class: '%2'")
+                           .arg(ident(), className());
+    }
+    return obj;
+}
+
+std::unique_ptr<GtObject>
 GtObjectMemento::toObject(GtAbstractObjectFactory& factory) const
 {
-    return std::unique_ptr<GtObject>(toObject(factory, nullptr));
+    return std::unique_ptr<GtObject>(
+        toObject(factory, nullptr, ConnectionInitialization::Automatic));
 }
 
 GtObject*
-GtObjectMemento::toObject(GtAbstractObjectFactory& factory, GtObject* parent) const
+GtObjectMemento::toObject(GtAbstractObjectFactory& factory, GtObject* parent,
+                          ConnectionInitialization initialization) const
 {
     auto makeDummy = [parent](const QString& msg) -> std::unique_ptr<GtObject> {
         gtLogOnce(Trace) << msg;
@@ -744,7 +767,7 @@ GtObjectMemento::toObject(GtAbstractObjectFactory& factory, GtObject* parent) co
         obj->setFlag(GtObject::SaveAsOwnFile, true);
     }
 
-    if (!mergeTo(*obj, factory))
+    if (!mergeTo(*obj, &factory, initialization))
     {
         return nullptr;
     }
@@ -755,17 +778,18 @@ GtObjectMemento::toObject(GtAbstractObjectFactory& factory, GtObject* parent) co
 bool
 GtObjectMemento::mergeTo(GtObject& obj, GtAbstractObjectFactory& factory) const
 {
-    return mergeTo(obj, &factory);
+    return mergeTo(obj, &factory, ConnectionInitialization::Automatic);
 }
 
 bool
 GtObjectMemento::mergeTo(GtObject& obj) const
 {
-    return mergeTo(obj, static_cast<GtAbstractObjectFactory*>(nullptr));
+    return mergeTo(obj, nullptr, ConnectionInitialization::Automatic);
 }
 
 bool
-GtObjectMemento::mergeTo(GtObject& obj, GtAbstractObjectFactory* factory) const
+GtObjectMemento::mergeTo(GtObject& obj, GtAbstractObjectFactory* factory,
+                         ConnectionInitialization initialization) const
 {
 
     if (!validateDynamicPropertyTree(*this, factory)) return false;
@@ -826,7 +850,8 @@ GtObjectMemento::mergeTo(GtObject& obj, GtAbstractObjectFactory* factory) const
             child->metaObject()->className() == mementoChild.m_className &&
             (child->uuid() == mementoChild.uuid() || child->isDefault()))
         {
-            if (!mementoChild.mergeTo(*child, factory)) return false;
+            if (!mementoChild.mergeTo(*child, factory, initialization))
+                return false;
 
             // since memento has been merged to child, child needs to be kept
             oldChildObjs.removeOne(child);
@@ -835,7 +860,8 @@ GtObjectMemento::mergeTo(GtObject& obj, GtAbstractObjectFactory* factory) const
         {
             if (!factory) return false;
             // we need to create a new object
-            const GtObject* newobj = mementoChild.toObject(*factory, &obj);
+            const GtObject* newobj =
+                mementoChild.toObject(*factory, &obj, initialization);
             if (!newobj) return false;
         }
     }
@@ -847,7 +873,7 @@ GtObjectMemento::mergeTo(GtObject& obj, GtAbstractObjectFactory* factory) const
         if (!child->isDefault()) delete child;
     }
 
-    obj.onObjectDataMerged();
+    obj.notifyObjectDataMerged(initialization);
 
     return true;
 }
