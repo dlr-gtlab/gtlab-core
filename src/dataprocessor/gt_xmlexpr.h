@@ -13,6 +13,7 @@ namespace xml
 {
 
 constexpr const char * S_GTLAB_TAG = "GTLAB";
+constexpr const char* S_GTLABMODULE_TAG = "GTLABMODULE";
 constexpr const char * S_OBJECT_TAG = "object";
 constexpr const char * S_OBJECTLIST_TAG = "objectlist";
 constexpr const char * S_OBJECTFILE_TAG = "GTLABOBJECTFILE";
@@ -22,6 +23,7 @@ constexpr const char * S_REFONLY_TAG = "refonly";
 constexpr const char * S_HREF_TAG = "href";
 constexpr const char * S_UUID_TAG = "uuid";
 constexpr const char * S_CLASS_TAG = "class";
+constexpr const char* S_MODULE_ATTR = "module";
 constexpr const char * S_MODULES_TAG = "MODULES";
 constexpr const char * S_METADATA_TAG = "METADATA";
 constexpr const char * S_CLASS_PROVIDERS_TAG = "CLASS-PROVIDERS";

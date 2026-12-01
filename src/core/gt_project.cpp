@@ -27,6 +27,7 @@
 #include "gt_package.h"
 #include "gt_labeldata.h"
 #include "gt_label.h"
+#include "gt_xmlexpr.h"
 #include "gt_xmlutilities.h"
 #include "gt_versionnumber.h"
 #include "gt_externalizedobject.h"
@@ -120,14 +121,14 @@ newPackage(const QString& moduleId)
         gtApp->modulePackageId(moduleId));
 }
 
-// Validate a <GTLABMODULE> root element against `moduleId` and its registered
+// Validate a module package root against `moduleId` and its registered
 // package class, then instantiate and populate the package from `projectDir`.
 std::unique_ptr<GtPackage>
 loadPackage(const QString& moduleId, const QDomElement& root,
             const QDir& projectDir)
 {
-    if (root.tagName() != QLatin1String("GTLABMODULE") ||
-        root.attribute(QStringLiteral("uuid")).isEmpty())
+    if (root.tagName() != QLatin1String(gt::xml::S_GTLABMODULE_TAG) ||
+        root.attribute(QLatin1String(gt::xml::S_UUID_TAG)).isEmpty())
     {
         return {};
     }
@@ -135,8 +136,10 @@ loadPackage(const QString& moduleId, const QDomElement& root,
     auto package = newPackage(moduleId);
     if (!package) return {};
 
-    const QString recordedModule = root.attribute(QStringLiteral("module"));
-    const QString recordedClass = root.attribute(QStringLiteral("class"));
+    const QString recordedModule =
+        root.attribute(QLatin1String(gt::xml::S_MODULE_ATTR));
+    const QString recordedClass =
+        root.attribute(QLatin1String(gt::xml::S_CLASS_TAG));
     if ((!recordedModule.isEmpty() && recordedModule != moduleId) ||
         (!recordedClass.isEmpty() &&
          recordedClass != QLatin1String(package->metaObject()->className())))
@@ -144,7 +147,7 @@ loadPackage(const QString& moduleId, const QDomElement& root,
         return {};
     }
 
-    package->setUuid(root.attribute(QStringLiteral("uuid")));
+    package->setUuid(root.attribute(QLatin1String(gt::xml::S_UUID_TAG)));
     if (!package->readData(root) || !package->readMiscData(projectDir))
         return {};
     return package;
@@ -1067,7 +1070,7 @@ GtProject::restorePackage(const QString& moduleId, QString& error,
         QFile file(filename);
         QXmlStreamReader header(&file);
         if (!file.open(QIODevice::ReadOnly) || !header.readNextStartElement() ||
-            header.name() != QLatin1String("GTLABMODULE"))
+            header.name() != QLatin1String(gt::xml::S_GTLABMODULE_TAG))
         {
             error = tr("Could not read the saved module package for '%1'.")
                         .arg(moduleId);
@@ -1094,7 +1097,7 @@ GtProject::restorePackage(const QString& moduleId, QString& error,
         auto document =
             gt::xml::loadProjectXmlWithLinkedObjects(filename, &warnings);
         auto root = document.documentElement();
-        if (root.tagName() != QLatin1String("GTLABMODULE") ||
+        if (root.tagName() != QLatin1String(gt::xml::S_GTLABMODULE_TAG) ||
             !warnings.isEmpty())
         {
             error = tr("Could not read the saved module package for '%1' or "
@@ -1204,14 +1207,15 @@ GtProject::saveModuleData()
         document.appendChild(document.createProcessingInstruction(
             QStringLiteral("xml"),
             QStringLiteral("version=\"1.0\" encoding=\"utf-8\"")));
-        auto root = document.createElement(QStringLiteral("GTLABMODULE"));
-        root.setAttribute(QStringLiteral("uuid"), package->uuid());
-        root.setAttribute(QStringLiteral("module"), mid);
+        auto root =
+            document.createElement(QLatin1String(gt::xml::S_GTLABMODULE_TAG));
+        root.setAttribute(QLatin1String(gt::xml::S_UUID_TAG), package->uuid());
+        root.setAttribute(QLatin1String(gt::xml::S_MODULE_ATTR), mid);
         const auto version = gtApp->moduleVersion(mid);
         if (!version.isNull())
             root.setAttribute(QStringLiteral("version"), version.toString());
         root.setAttribute(
-            QStringLiteral("class"),
+            QLatin1String(gt::xml::S_CLASS_TAG),
             QString::fromLatin1(package->metaObject()->className()));
         document.appendChild(root);
 

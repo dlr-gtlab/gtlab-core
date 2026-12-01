@@ -881,8 +881,8 @@ GtMainWin::setupCommandHistory()
     const auto addGuardedAction = [this, stack](GtQmlAction* button,
                                                 auto operation) {
         const bool undo = operation == &QUndoStack::undo;
-        const auto label = undo ? tr("Undo") : tr("Redo");
-        const auto format = undo ? tr("Undo %1") : tr("Redo %1");
+        const QString label = undo ? tr("Undo") : tr("Redo");
+        const QString format = undo ? tr("Undo %1") : tr("Redo %1");
         auto* action = ui->menuEdit->addAction(
             undo ? gt::gui::icon::undo() : gt::gui::icon::redo(), label);
         action->setShortcut(gtApp->getShortCutSequence(undo ? "undo" : "redo"));

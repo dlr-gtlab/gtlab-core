@@ -631,6 +631,8 @@ GtProjectProvider::generateModuleFile(const QString& id)
     QTextStream in(&templateFile);
     QString data = in.readAll();
 
+    data.replace(QStringLiteral("MODULE_PACKAGE_ROOT"),
+                 QLatin1String(gt::xml::S_GTLABMODULE_TAG));
     data.replace(QStringLiteral("$$uuid$$"),
                  QUuid::createUuid().toString());
 
