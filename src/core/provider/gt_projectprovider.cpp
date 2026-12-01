@@ -190,8 +190,9 @@ GtProjectProvider::duplicateProject(const QString& newId,
     // project so it can follow the regular data-model open path. Persist the
     // prepared data first, then release it from the project object.
     retval->markOpen();
-    const bool saved = retval->saveProjectOverallData() &&
-                       retval->saveModuleData();
+    // Save module packages before publishing the updated project.gtlab manifest.
+    const bool saved =
+        retval->saveModuleData() && retval->saveProjectOverallData();
     retval->markClosed();
 
     if (!saved)
@@ -630,6 +631,8 @@ GtProjectProvider::generateModuleFile(const QString& id)
     QTextStream in(&templateFile);
     QString data = in.readAll();
 
+    data.replace(QStringLiteral("MODULE_PACKAGE_ROOT"),
+                 QLatin1String(gt::xml::S_GTLABMODULE_TAG));
     data.replace(QStringLiteral("$$uuid$$"),
                  QUuid::createUuid().toString());
 
