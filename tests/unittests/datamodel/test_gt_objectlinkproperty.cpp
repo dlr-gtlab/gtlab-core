@@ -14,6 +14,7 @@
 #include "gt_objectlinkproperty.h"
 #include "gt_objectfactory.h"
 #include "gt_labeldata.h"
+#include "gt_objectmemento.h"
 
 struct TestFactory : public GtAbstractObjectFactory
 {
@@ -224,4 +225,45 @@ TEST_F(TestObjectLinkProperty, canConnect)
     ASSERT_FALSE(prop1.canConnect(prop2));
     ASSERT_TRUE(prop2.canConnect(prop3));
     ASSERT_TRUE(prop1.canConnect(prop3));
+}
+
+TEST_F(TestObjectLinkProperty, dynamicLinkRestoresOwnerAndClassRulesFromXml)
+{
+    const auto id = QStringLiteral("runtimeLink");
+    const auto typeId = QStringLiteral("gtlab.core.object-link");
+    const QStringList allowed{GT_CLASSNAME(GtObjectGroup)};
+
+    GtObjectGroup root;
+    auto* owner = new GtObjectGroup;
+    auto* target = new GtLabelData;
+    ASSERT_TRUE(root.appendChild(owner));
+    ASSERT_TRUE(root.appendChild(target));
+
+    auto link = std::make_unique<GtObjectLinkProperty>(
+        id, QStringLiteral("Runtime link"), QString{}, target->uuid(), nullptr,
+        allowed, true);
+    ASSERT_EQ(gtObjectFactory->propertyTypeId(*link), typeId);
+    ASSERT_TRUE(owner->addDynamicProperty(std::move(link)));
+    auto* added = qobject_cast<GtObjectLinkProperty*>(owner->findProperty(id));
+    ASSERT_NE(added, nullptr);
+    EXPECT_EQ(added->object(), owner);
+    EXPECT_EQ(added->linkedObject(), target);
+
+    GtObjectMemento snapshot(root.toMemento().toByteArray());
+    const auto restored = snapshot.restore_unique<GtObjectGroup>(gtObjectFactory);
+    ASSERT_TRUE(restored);
+    auto* restoredOwner = restored->getObjectByUuid(owner->uuid());
+    auto* restoredTarget = restored->getObjectByUuid(target->uuid());
+    ASSERT_NE(restoredOwner, nullptr);
+    ASSERT_NE(restoredTarget, nullptr);
+    auto* restoredLink =
+        qobject_cast<GtObjectLinkProperty*>(restoredOwner->findProperty(id));
+    ASSERT_NE(restoredLink, nullptr);
+    EXPECT_EQ(restoredLink->object(), restoredOwner);
+    EXPECT_EQ(restoredLink->linkedObject(), restoredTarget);
+    EXPECT_EQ(restoredLink->linkedObjectUUID(), target->uuid());
+    EXPECT_EQ(restoredLink->allowedClasses(), allowed);
+    EXPECT_TRUE(restoredLink->linkFromSuperClass());
+    EXPECT_TRUE(restoredLink->isAllowed(*restoredTarget));
+    EXPECT_FALSE(restoredLink->isAllowed(GT_CLASSNAME(GtObject)));
 }

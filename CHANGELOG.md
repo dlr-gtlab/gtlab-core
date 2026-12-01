@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fixed registration of properties with an empty identifier - #1684
   
 ### Added
+ - Added support for dynamic Object Link properties, including persistence of the allowed target classes and subclass policy. - #1699
  - Support to allow more customization of a collection - #1549
 - Developer Mode now warns when running process components use legacy
   `currentProject()` (once per component class, without changing behavior). - #1519

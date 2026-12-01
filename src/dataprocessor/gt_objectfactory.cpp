@@ -19,6 +19,7 @@
 #include "gt_boolproperty.h"
 #include "gt_intproperty.h"
 #include "gt_doubleproperty.h"
+#include "gt_objectlinkproperty.h"
 
 
 GtObjectFactory::GtObjectFactory(QObject* parent) : QObject(parent)
@@ -35,6 +36,9 @@ GtObjectFactory::GtObjectFactory(QObject* parent) : QObject(parent)
     registerPropertyFactory(
         QStringLiteral("gtlab.core.double"), GtDoubleProperty::staticMetaObject,
         [](const QString& id) { return new GtDoubleProperty(id, id); });
+    registerPropertyFactory(
+        QStringLiteral("gtlab.core.object-link"), GtObjectLinkProperty::staticMetaObject,
+        [](const QString& id) { return new GtObjectLinkProperty(id, id, {}, nullptr, {}); });
 
     registerClass(GT_METADATA(GtObjectGroup), coreModuleId());
     registerClass(GT_METADATA(GtLabel), coreModuleId());

@@ -218,6 +218,12 @@ Custom property types must be registered with
 ``GtDatamodelInterface::propertyFactories()`` so GTlab can recreate them when
 loading saved objects.
 
+``GtObjectLinkProperty`` is available as the built-in dynamic type
+``gtlab.core.object-link``. An object link can be constructed with a
+``nullptr`` source before passing it to ``addDynamicProperty()``. GTlab binds
+the link to the owning object on attachment and on restoration. The linked
+UUID, allowed target classes and subclass matching policy are persisted.
+
 There are some functionalities that are independent of the property type:
 
 Sub-Properties
