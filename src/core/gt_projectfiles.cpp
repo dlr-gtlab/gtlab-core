@@ -323,8 +323,7 @@ GtProjectFiles::copyUnclaimedData(const GtProjectFiles& source)
         std::iota(existingEntryIndices.begin(), existingEntryIndices.end(), 0);
         const auto hasExistingRule = std::any_of(
             existingEntryIndices.cbegin(), existingEntryIndices.cend(),
-            [this, &existingEntries, &entry, &path,
-             &incompatible](int index) {
+            [this, &existingEntries, &entry, &path, &incompatible](int index) {
                 const auto existing = existingEntries.item(index).toElement();
                 const auto existingPath = declaredPath(existing);
                 if (existing.isNull() || existingPath.isEmpty() ||
@@ -335,10 +334,10 @@ GtProjectFiles::copyUnclaimedData(const GtProjectFiles& source)
 
                 const auto previous = readRule(entry);
                 const auto rule = readRule(existing);
-                incompatible =
-                    !previous || !rule || previous->path != rule->path ||
-                    (!previous->module.isEmpty() &&
-                     previous->module != rule->module);
+                incompatible = !previous || !rule ||
+                               previous->path != rule->path ||
+                               (!previous->module.isEmpty() &&
+                                previous->module != rule->module);
                 return true;
             });
         if (hasExistingRule)
