@@ -16,8 +16,10 @@
 
 #include <algorithm>
 #include <iterator>
+#include <numeric>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -317,10 +319,13 @@ GtProjectFiles::copyUnclaimedData(const GtProjectFiles& source)
         const auto path = declaredPath(entry);
         bool incompatible = false;
         const auto existingEntries = container.childNodes();
+        std::vector<int> existingEntryIndices(existingEntries.count());
+        std::iota(existingEntryIndices.begin(), existingEntryIndices.end(), 0);
         const auto hasExistingRule = std::any_of(
-            existingEntries.begin(), existingEntries.end(),
-            [this, &path, &incompatible, &module](const QDomNode& node) {
-                const auto existing = node.toElement();
+            existingEntryIndices.cbegin(), existingEntryIndices.cend(),
+            [this, &existingEntries, &entry, &path,
+             &incompatible](int index) {
+                const auto existing = existingEntries.item(index).toElement();
                 const auto existingPath = declaredPath(existing);
                 if (existing.isNull() || existingPath.isEmpty() ||
                     !overlaps(path, existingPath))
@@ -328,10 +333,12 @@ GtProjectFiles::copyUnclaimedData(const GtProjectFiles& source)
                     return false;
                 }
 
+                const auto previous = readRule(entry);
                 const auto rule = readRule(existing);
                 incompatible =
-                    !rule || rule->path != path ||
-                    (!rule->module.isEmpty() && rule->module != module);
+                    !previous || !rule || previous->path != rule->path ||
+                    (!previous->module.isEmpty() &&
+                     previous->module != rule->module);
                 return true;
             });
         if (hasExistingRule)
