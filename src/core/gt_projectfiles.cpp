@@ -347,17 +347,15 @@ GtProjectFiles::copyUnclaimedData(const GtProjectFiles& source)
             if (!gt::filesystem::isSafeRelativeDirectory(from, path))
                 return false;
             const auto files = collectFiles(from, *rule);
-            for (const auto& file : files)
-            {
-                const auto relativeParent = QFileInfo(file).path();
-                if (!gt::filesystem::isSafeRelativeDirectory(to,
-                                                             relativeParent) ||
-                    !to.mkpath(relativeParent) ||
-                    !QFile::copy(from.filePath(file), to.filePath(file)))
-                {
-                    return false;
-                }
-            }
+            const auto copiedAllFiles = std::all_of(
+                files.cbegin(), files.cend(), [&from, &to](const auto& file) {
+                    const auto relativeParent = QFileInfo(file).path();
+                    return gt::filesystem::isSafeRelativeDirectory(
+                               to, relativeParent) &&
+                           to.mkpath(relativeParent) &&
+                           QFile::copy(from.filePath(file), to.filePath(file));
+                });
+            if (!copiedAllFiles) return false;
         }
         container.appendChild(m_declarations.importNode(entry, true));
     }

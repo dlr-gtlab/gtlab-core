@@ -93,8 +93,8 @@ public:
 
     std::unique_ptr<GtObject> createTaskFromFile(const QString& filePath) const;
 
-    bool saveTaskToFile(const GtTask* task,
-                        const QString& taskGroupDirectory) const;
+    static bool saveTaskToFile(const GtTask* task,
+                               const QString& taskGroupDirectory);
 
     static bool createSubFolder(QDir& dir,
                          const QString& subFolderId);
@@ -598,7 +598,7 @@ GtTaskGroup::Impl::createTaskFromFile(const QString& filePath) const
 
 bool
 GtTaskGroup::Impl::saveTaskToFile(const GtTask* task,
-                                  const QString& taskGroupDirectory) const
+                                  const QString& taskGroupDirectory)
 {
     QString taskFile(taskGroupDirectory + QDir::separator() + task->uuid() +
                      taskSuffix);
