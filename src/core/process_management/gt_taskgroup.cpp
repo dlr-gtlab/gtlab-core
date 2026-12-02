@@ -194,7 +194,8 @@ GtTaskGroup::read(const QString& projectPath,
 
         else
         {
-            assert(qobject_cast<GtTask*>(task) && "newTask must be of type GtTask.");
+            assert(qobject_cast<GtTask*>(task) &&
+                   "newTask must be of type GtTask.");
         }
 
         appendChild(newTask.release());

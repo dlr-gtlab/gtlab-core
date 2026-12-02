@@ -264,8 +264,8 @@ GtProcessData::createNewTaskGroup(const QString& taskGroupId,
     // project is created and we are about to switch to it.
     if (gtApp->currentProject())
     {
-        appended = gtDataModel->appendChild(newGroup.get(),
-                                            taskGroups).isValid();
+        appended =
+            gtDataModel->appendChild(newGroup.get(), taskGroups).isValid();
     }
     else
     {
@@ -396,7 +396,8 @@ GtProcessData::Impl::readTaskGroups(const QString& projectPath,
         return false;
     }
 
-    auto taskGroups = _pub.get().findDirectChild<GtObjectGroup*>(scopeIdentifier);
+    auto taskGroups =
+        _pub.get().findDirectChild<GtObjectGroup*>(scopeIdentifier);
 
     if (!taskGroups)
     {

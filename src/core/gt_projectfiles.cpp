@@ -329,9 +329,9 @@ GtProjectFiles::copyUnclaimedData(const GtProjectFiles& source)
                 }
 
                 const auto rule = readRule(existing);
-                incompatible = !rule || rule->path != path ||
-                               (!rule->module.isEmpty() &&
-                                rule->module != module);
+                incompatible =
+                    !rule || rule->path != path ||
+                    (!rule->module.isEmpty() && rule->module != module);
                 return true;
             });
         if (hasExistingRule)

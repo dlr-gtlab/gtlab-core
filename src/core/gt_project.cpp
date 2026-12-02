@@ -1289,7 +1289,8 @@ GtProject::saveProjectOverallData(const GtProject* duplicateSource)
             gtError() << tr("Could not save module data for project '%1'.")
                              .arg(objectName());
             return false;
-        })) return false;
+        }))
+        return false;
 
     if (duplicateSource &&
         !pimpl->projectFiles.copyUnclaimedData(duplicateSource->files()))
