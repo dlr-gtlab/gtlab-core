@@ -60,10 +60,10 @@ enum class RestorePolicy
 };
 
 /** Restore values/activation recursively. STRUCT_T nodes carry children
-     * only and have no scalar value to restore. In @c BestEffort mode a
-     * missing child or an invalid value does not abort the restore of the
-     * remaining properties, but the call still returns @c false so that
-     * the caller can log a warning.
+     * only and have no scalar value to restore. In @c BestEffort mode
+     * unknown child IDs are ignored and invalid values do not abort the
+     * restore of the remaining properties. The call returns @c false
+     * if any value could not be restored, so the caller can log a warning.
      */
 bool
 restorePropertyData(GtAbstractProperty& property, const PD& data,
