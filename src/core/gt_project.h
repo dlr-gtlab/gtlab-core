@@ -22,6 +22,7 @@
 #include "gt_stringproperty.h"
 #include "gt_filesystem.h"
 #include <gt_projectsettings.h>
+#include "gt_projectfiles.h"
 
 class QDomDocument;
 class QXmlStreamWriter;
@@ -61,6 +62,10 @@ public:
      * @return path to project directory
      */
     const QString& path() const;
+
+    /** Module-owned project data declarations persisted in project.gtlab. */
+    GtProjectFiles& files();
+    const GtProjectFiles& files() const;
 
     /**
      * @brief Returns dataset storage location for given module.
@@ -393,6 +398,9 @@ private:
      */
     GtObjectList readModuleData();
 
+    /// Reads project objects supplied by modules without a package.
+    GtObjectList readHookData();
+
     /**
      * @brief saveModuleData
      * @return success
@@ -403,7 +411,7 @@ private:
      * @brief saveProjectOverallData
      * @return success
      */
-    bool saveProjectOverallData();
+    bool saveProjectOverallData(const GtProject* duplicateSource = nullptr);
 
     /**
      * @brief externalize all objects. If internalizeOnSave flag is set to true

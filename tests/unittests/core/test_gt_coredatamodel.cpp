@@ -17,7 +17,9 @@
 #include "gt_object.h"
 #include "gt_objectfactory.h"
 #include "gt_project.h"
+#include "gt_projectiohooks.h"
 #include "gt_projectprovider.h"
+#include "gt_saveprojecthelper.h"
 #include "gt_label.h"
 #include "gt_labeldata.h"
 #include "gt_processdata.h"
@@ -30,7 +32,10 @@
 #include "gt_testhelper.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QUuid>
 #include <QIdentityProxyModel>
 #include <QPersistentModelIndex>
@@ -89,6 +94,11 @@ public:
 
 private:
     GtObjectLinkProperty m_link;
+};
+
+class ProjectHookCatalog : public GtObject
+{
+    Q_OBJECT
 };
 
 class TestCoreDataModel : public GtCoreDatamodel
@@ -391,6 +401,119 @@ TEST_F(ProjectLifecycleTest, duplicateIsPersistedAndReturnedClosed)
     EXPECT_EQ(duplicate->childCount<GtObject*>(), 0);
     EXPECT_TRUE(QFileInfo::exists(duplicatePath + QDir::separator() +
                                   GtProject::mainFilename()));
+}
+
+TEST_F(ProjectLifecycleTest, persistsAndRestoresModuleDataWithoutPackage)
+{
+    auto* project = createProject(QStringLiteral("Module File Project"));
+    ASSERT_NE(project, nullptr);
+    ASSERT_TRUE(gtDataModel->newProject(project, false));
+
+    const auto module = QStringLiteral("Example Module");
+    const auto directory = QStringLiteral("module-state");
+    const auto fileA = QStringLiteral("module-state/A.example");
+    const auto fileB = QStringLiteral("module-state/B.example");
+    const auto secondSuffixFile = QStringLiteral("module-state/index.data");
+    const auto unrelatedFile = QStringLiteral("module-state/notes.txt");
+    const auto outsideFile = QStringLiteral("outside.example");
+    const QDir root(project->path());
+
+    auto read = [](const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+    };
+    auto write = [&root](const QString& relativePath, const QByteArray& data) {
+        QFile file(root.filePath(relativePath));
+        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+    };
+
+    bool failSave = false;
+    auto owner = std::make_unique<QObject>();
+    ASSERT_TRUE(gt::registerProjectLoadHook(owner.get(), [&](const GtProject& source) {
+        auto catalog = std::make_unique<ProjectHookCatalog>();
+        catalog->setObjectName(QString::fromUtf8(read(QDir(source.path()).filePath(fileA))));
+        return catalog;
+    }));
+    ASSERT_TRUE(gt::registerProjectSaveHook(owner.get(), [&](GtProject& target) {
+        auto* catalog = target.findDirectChild<ProjectHookCatalog*>();
+        if (!catalog) return true;
+        if (!target.files().registerProjectDataDirectory(
+                module, directory, {QStringLiteral(".example"), QStringLiteral(".data")}))
+        {
+            return false;
+        }
+        const QDir targetRoot(target.path());
+        if (!targetRoot.mkpath(directory)) return false;
+        QSaveFile file(targetRoot.filePath(fileA));
+        const auto data = catalog->objectName().toUtf8();
+        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() &&
+               !failSave && file.commit();
+    }));
+
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    auto* catalog = project->findDirectChild<ProjectHookCatalog*>();
+    ASSERT_NE(catalog, nullptr);
+    catalog->setObjectName(QStringLiteral("Saved A"));
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    EXPECT_EQ(read(root.filePath(fileA)), QByteArray("Saved A"));
+
+    const auto manifest = root.filePath(GtProject::mainFilename());
+    const auto savedManifest = read(manifest);
+    ASSERT_TRUE(savedManifest.contains("MODULE-DATA-DIRECTORY"));
+    ASSERT_TRUE(savedManifest.contains(".data"));
+
+    catalog->setObjectName(QStringLiteral("Failed A"));
+    failSave = true;
+    GtSaveProjectHelper failedSave(project);
+    failedSave.run();
+    EXPECT_FALSE(failedSave.success());
+    EXPECT_EQ(read(manifest), savedManifest);
+    EXPECT_EQ(read(root.filePath(fileA)), QByteArray("Saved A"));
+    failSave = false;
+
+    ASSERT_TRUE(gtDataModel->closeProject(project));
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    catalog = project->findDirectChild<ProjectHookCatalog*>();
+    ASSERT_NE(catalog, nullptr);
+    EXPECT_EQ(catalog->objectName(), QStringLiteral("Saved A"));
+
+    project->createBackup();
+    const auto backups = QDir(root.filePath(QStringLiteral("backup")))
+        .entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    ASSERT_EQ(backups.size(), 1);
+    const QDir backup(root.filePath(QStringLiteral("backup/") + backups.constFirst()));
+    EXPECT_EQ(read(backup.filePath(fileA)), QByteArray("Saved A"));
+    EXPECT_EQ(read(backup.filePath(GtProject::mainFilename())), savedManifest);
+
+    ASSERT_TRUE(gtDataModel->closeProject(project));
+    owner.reset();
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    EXPECT_EQ(project->findDirectChild<ProjectHookCatalog*>(), nullptr);
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    EXPECT_TRUE(read(manifest).contains("MODULE-DATA-DIRECTORY"));
+
+    GtProjectProvider provider(project);
+    std::unique_ptr<GtProject> duplicate(provider.duplicateProject(
+        QStringLiteral("Copied Module Data"), gtTestHelper->newTempDir().absolutePath()));
+    ASSERT_NE(duplicate, nullptr);
+    const QDir copied(duplicate->path());
+    EXPECT_EQ(read(copied.filePath(fileA)), QByteArray("Saved A"));
+    EXPECT_TRUE(read(copied.filePath(GtProject::mainFilename()))
+                    .contains("MODULE-DATA-DIRECTORY"));
+
+    ASSERT_TRUE(gtDataModel->closeProject(project));
+    ASSERT_TRUE(write(fileA, "New A"));
+    ASSERT_TRUE(write(fileB, "New B"));
+    ASSERT_TRUE(write(secondSuffixFile, "New index"));
+    ASSERT_TRUE(write(unrelatedFile, "Keep notes"));
+    ASSERT_TRUE(write(outsideFile, "Keep outside data"));
+    ASSERT_EQ(project->restoreBackupFiles(backups.constFirst()),
+              GtProject::RestoreStatus::Success);
+    EXPECT_EQ(read(root.filePath(fileA)), QByteArray("Saved A"));
+    EXPECT_FALSE(QFileInfo::exists(root.filePath(fileB)));
+    EXPECT_FALSE(QFileInfo::exists(root.filePath(secondSuffixFile)));
+    EXPECT_EQ(read(root.filePath(unrelatedFile)), QByteArray("Keep notes"));
+    EXPECT_EQ(read(root.filePath(outsideFile)), QByteArray("Keep outside data"));
 }
 
 TEST_F(ProjectLifecycleTest, duplicatePreservesTaskUuids)

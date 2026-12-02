@@ -25,10 +25,13 @@
 #include "gt_objectfactory.h"
 #include "gt_xmlutilities.h"
 #include "internal/gt_platformspecifics.h"
+#include "internal/gt_projectlayout.h"
 
 static const char* S_INDEX_FILE_NAME = "index.json";
-static const char* S_TASK_FILE_EXT = ".gttask";
 static const char* S_CLASS_PROVIDERS_PROPERTY = "_gt_classProviders";
+
+using gt::project::detail::taskSuffix;
+using gt::project::detail::tasksDirectory;
 
 namespace
 {
@@ -173,7 +176,7 @@ GtTaskGroup::read(const QString& projectPath,
     for (const auto& e : qAsConst(activeTasks))
     {
         auto newTask = m_pimpl->createTaskFromFile(
-                    dir.absoluteFilePath(e.toString() + S_TASK_FILE_EXT));
+                    dir.absoluteFilePath(e.toString() + taskSuffix));
 
         if (!newTask)
         {
@@ -234,7 +237,7 @@ GtTaskGroup::save(const QString& projectPath,
             return false;
         }
 
-        taskFilesToRemove.removeOne(task->uuid() + S_TASK_FILE_EXT);
+        taskFilesToRemove.removeOne(task->uuid() + taskSuffix);
     }
 
     const auto& objects = findDirectChildren<GtObject*>();
@@ -242,7 +245,7 @@ GtTaskGroup::save(const QString& projectPath,
     {
         if (object->isDummy())
         {
-            taskFilesToRemove.removeOne(object->uuid() + S_TASK_FILE_EXT);
+            taskFilesToRemove.removeOne(object->uuid() + taskSuffix);
         }
     }
 
@@ -304,7 +307,7 @@ GtTaskGroup::scopePath(const QString& projectPath,
         return {};
     }
 
-    return projectPath + QDir::separator() + "tasks" +
+    return projectPath + QDir::separator() + tasksDirectory +
             QDir::separator() + scopeId;
 }
 
@@ -343,7 +346,7 @@ GtTaskGroup::saveTaskElementToFile(const QString& projectPath,
     }
 
     const QString fileName = groupPath(projectPath, scope, groupId) + QDir::separator()
-            + taskUuid + S_TASK_FILE_EXT;
+            + taskUuid + taskSuffix;
 
     gtDebug().medium().nospace() << "writing task file (" << fileName << ")...";
 
@@ -402,7 +405,7 @@ GtTaskGroup::Impl::initFileStructure(const QString& projectPath,
         return false;
     }
 
-    if (!createSubFolder(dir, "tasks"))
+    if (!createSubFolder(dir, tasksDirectory))
         return false;
 
     if (!createSubFolder(dir, GtTaskGroup::scopeId(scope)))
@@ -594,7 +597,7 @@ bool
 GtTaskGroup::Impl::saveTaskToFile(const GtTask* task, const QString& groupPath) const
 {
     QString taskFile(groupPath + QDir::separator() + task->uuid() +
-                   S_TASK_FILE_EXT);
+                   taskSuffix);
 
 
     QDomDocument doc;

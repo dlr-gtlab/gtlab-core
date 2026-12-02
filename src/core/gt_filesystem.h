@@ -69,6 +69,21 @@ namespace gt
         QStringList directoryEntries(
             const QDir& dir, bool recursive,
             const QRegularExpression& reFilter = {});
+
+        /// Returns visible regular files, skipping links and directory junctions.
+        GT_CORE_EXPORT QStringList directoryEntriesWithoutLinks(
+            const QDir& dir, bool recursive,
+            const QRegularExpression& reFilter = {});
+
+        /// Accepts portable, project-relative paths with forward slashes.
+        GT_CORE_EXPORT bool isValidRelativeDirectory(const QString& path);
+
+        /// Accepts a literal file suffix starting with a dot.
+        GT_CORE_EXPORT bool isLiteralFileSuffix(const QString& suffix);
+
+        /// Validates a relative path and rejects links, junctions and files.
+        GT_CORE_EXPORT bool isSafeRelativeDirectory(const QDir& root,
+                                                    const QString& relativePath);
     } // namespace filesystem
 
 } // namespace gt

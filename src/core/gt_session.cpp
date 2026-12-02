@@ -59,6 +59,8 @@ GtSession::loadProjectData(GtProject* project)
     // process data
     retval.append(project->readProcessData());
 
+    retval.append(project->readHookData());
+
     // label data
     retval.append(project->readLabelData(moduleData));
 

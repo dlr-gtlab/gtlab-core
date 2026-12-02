@@ -19,6 +19,8 @@
 #include "gt_projectdependencyanalyzer.h"
 #include "gt_projectexecutionguard.h"
 #include "internal/gt_projectio.h"
+#include "internal/gt_projectiohooks_p.h"
+#include "internal/gt_projectlayout.h"
 #include "internal/gt_moduleupgrader.h"
 
 #include "gt_objectfactory.h"
@@ -159,8 +161,9 @@ gt::xml::ClassModuleMap
 taskClassModuleIds(const QString& projectPath)
 {
     gt::xml::ClassModuleMap result;
-    QDirIterator files(projectPath + QDir::separator() + QStringLiteral("tasks"),
-                       {QStringLiteral("*.gttask")}, QDir::Files,
+    QDirIterator files(QDir(projectPath).filePath(
+                           QLatin1String(gt::project::detail::tasksDirectory)),
+                       {QLatin1Char('*') + QLatin1String(gt::project::detail::taskSuffix)}, QDir::Files,
                        QDirIterator::Subdirectories);
     while (files.hasNext())
     {
@@ -181,6 +184,7 @@ struct GtProject::Impl
 {
     explicit Impl(const QString& projectPath) :
         path(projectPath),
+        projectFiles(projectPath),
         pathProp(QStringLiteral("path"), GtProject::tr("Path"),
                  GtProject::tr("Project path"), projectPath)
     {
@@ -202,6 +206,7 @@ struct GtProject::Impl
     bool internalizeOnSave{false};
 
     GtProjectSettings projectSettings;
+    GtProjectFiles projectFiles;
 
     /// Last serialized selection (also used while the project is closed).
     QStringList declaredModuleIds;
@@ -363,9 +368,10 @@ GtProject::upgradeProjectData()
     entryList << pdir.absoluteFilePath(mainFilename());
 
     //exted list with task files
-    QString tasksPath = pimpl->path + "/tasks";
+    const auto tasksPath = QDir(pimpl->path).filePath(
+        QLatin1String(gt::project::detail::tasksDirectory));
     QDirIterator it(tasksPath,
-                    QStringList() << "*.gttask",
+                    {QLatin1Char('*') + QLatin1String(gt::project::detail::taskSuffix)},
                     QDir::Files,
                     QDirIterator::Subdirectories);
 
@@ -393,12 +399,36 @@ GtProject::upgradeProjectData()
 }
 
 
+namespace
+{
+
+QRegularExpression
+backupContentsFilter(bool includeBackups, bool includeMessage)
+{
+    QStringList exclusions;
+    if (!includeBackups)
+    {
+        exclusions.append(QRegularExpression::escape(
+            QString::fromLatin1(gt::project::detail::backupDirectory)) +
+            QLatin1Char('/'));
+    }
+    if (!includeMessage)
+    {
+        exclusions.append(QRegularExpression::escape(
+            gt::project::backUpMessageFileName()) + QLatin1Char('$'));
+    }
+    if (exclusions.isEmpty()) return {};
+    return QRegularExpression(QStringLiteral("^(?!%1).*$")
+                                  .arg(exclusions.join(QLatin1Char('|'))));
+}
+
+} // namespace
+
 gt::filesystem::CopyStatus
 gt::project::copyProjectData(const QDir& projectDir,
                              const QDir& targetDir,
                              int copyProjectFlags)
 {
-
 
     int copyDirFlags = gt::filesystem::Recursive;
     if (copyProjectFlags & ForceOverwrite)
@@ -406,18 +436,9 @@ gt::project::copyProjectData(const QDir& projectDir,
         copyDirFlags |= gt::filesystem::OverwriteFiles;
     }
 
-    QString reString;
-    if (copyProjectFlags & IgnoreBackupMd)
-    {
-        reString += R"(^(?!GTlabBackUpMessage.md$).*)";
-    }
-    if (!(copyProjectFlags & IncludeBackups))
-    {
-        reString += R"(^(?!backup\/.*$).*)";
-    }
-
-    QRegularExpression regex(reString);
-    return filesystem::copyDir(projectDir, targetDir, copyDirFlags, regex);
+    const auto filter = backupContentsFilter(copyProjectFlags & IncludeBackups,
+                                             !(copyProjectFlags & IgnoreBackupMd));
+    return filesystem::copyDir(projectDir, targetDir, copyDirFlags, filter);
 }
 
 
@@ -643,8 +664,7 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
     const QDir projectDir(path());
     assert(projectDir.exists());
 
-    const QDir backupDir(path() + QDir::separator() + "backup" +
-                         QDir::separator() + timeStamp);
+    const QDir backupDir(QDir(gt::project::backupDirPath(*this)).filePath(timeStamp));
     if (!backupDir.exists())
     {
         gtError().nospace().noquote()
@@ -656,17 +676,17 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
     // We reload project.gtlab after copying so this closed GtProject reflects
     // the restored package set on reopen; if copying or manifest validation
     // fails, we roll back the directory and restore the previous metadata.
-    static const QRegularExpression projectModuleTasksRex(
-        R"(^[\w\s\-{}]+\.(gtlab|gtmod)$|^tasks\/[\w\s\-{}\/]+\.gttask$)");
-    static const QRegularExpression backupContents(
-        QStringLiteral(R"(^(?!GTlabBackUpMessage\.md$|backup/).*$)"));
-
     const auto backupFiles =
-        gt::filesystem::directoryEntries(backupDir, true, backupContents);
-    auto filesToStash = gt::filesystem::directoryEntries(projectDir, true,
-                                                         projectModuleTasksRex);
+        gt::filesystem::directoryEntries(backupDir, true,
+                                         backupContentsFilter(false, false));
+    // The current saved declaration authorizes removal of additional files.
+    // The backup's declarations are restored with its project.gtlab.
+    GtProjectFiles currentFiles(path());
+    currentFiles.read(readProjectData(projectDir).documentElement());
+    auto filesToStash = currentFiles.managedFiles(projectDir);
     // Also stash any existing auxiliary files that the backup will overwrite.
     filesToStash.append(backupFiles);
+    filesToStash.removeDuplicates();
 
     BackupRestoreTransaction tx(projectDir);
     if (!tx.isValid())
@@ -728,6 +748,7 @@ GtProject::loadMetaData()
 
     // module meta data
     readModuleMetaData(root);
+    pimpl->projectFiles.read(root);
 
     pimpl->classModuleIds = gt::xml::readClassModuleMap(root);
     gt::insertMissingInto(pimpl->classModuleIds, taskClassModuleIds(path()));
@@ -869,6 +890,18 @@ GtProject::readProcessData()
     data->read(path());
 
     return data;
+}
+
+GtObjectList
+GtProject::readHookData()
+{
+    GtObjectList objects;
+    for (const auto& hook : gt::detail::projectLoadHooks())
+    {
+        auto object = hook(*this);
+        if (object) objects.append(object.release());
+    }
+    return objects;
 }
 
 GtObject*
@@ -1237,7 +1270,7 @@ GtProject::saveModuleData()
 }
 
 bool
-GtProject::saveProjectOverallData()
+GtProject::saveProjectOverallData(const GtProject* duplicateSource)
 {
     if (!isOpen())
     {
@@ -1245,6 +1278,24 @@ GtProject::saveProjectOverallData()
     }
 
     gtDebug().noquote() << tr("Saving project '%1'...").arg(objectName());
+
+    for (const auto& hook : gt::detail::projectSaveHooks())
+    {
+        if (!hook(*this))
+        {
+            gtError() << tr("Could not save module data for project '%1'.")
+                             .arg(objectName());
+            return false;
+        }
+    }
+
+    if (duplicateSource &&
+        !pimpl->projectFiles.copyUnclaimedData(duplicateSource->files()))
+    {
+        gtError() << tr("Could not copy module data to project '%1'.")
+                         .arg(objectName());
+        return false;
+    }
 
     updateClassModuleIds();
 
@@ -1276,6 +1327,7 @@ GtProject::saveProjectOverallData()
     rootElement.appendChild(commentElement);
 
     saveModuleMetaData(rootElement, document);
+    pimpl->projectFiles.write(rootElement, document);
 
     gt::xml::writeClassModuleMap(rootElement, document, pimpl->classModuleIds);
 
@@ -1652,6 +1704,7 @@ GtProject::markClosed()
 {
     pimpl->isOpen = false;
     pimpl->unresolvedModuleIds.clear();
+    pimpl->projectFiles.read(readProjectData(path()).documentElement());
 }
 
 QMap<QString, QString>&
@@ -1664,6 +1717,18 @@ const QString&
 GtProject::path() const
 {
     return pimpl->path;
+}
+
+GtProjectFiles&
+GtProject::files()
+{
+    return pimpl->projectFiles;
+}
+
+const GtProjectFiles&
+GtProject::files() const
+{
+    return pimpl->projectFiles;
 }
 
 QString
@@ -2073,5 +2138,5 @@ gt::project::backUpMessageFileName()
 QString
 gt::project::backupDirPath(const GtProject& proj)
 {
-    return {proj.path() + QDir::separator() + "backup"};
+    return QDir(proj.path()).filePath(QLatin1String(detail::backupDirectory));
 }

@@ -192,7 +192,7 @@ GtProjectProvider::duplicateProject(const QString& newId,
     retval->markOpen();
     // Save module packages before publishing the updated project.gtlab manifest.
     const bool saved =
-        retval->saveModuleData() && retval->saveProjectOverallData();
+        retval->saveModuleData() && retval->saveProjectOverallData(tmpProject);
     retval->markClosed();
 
     if (!saved)

@@ -448,6 +448,70 @@ TEST(GtProject, copyProjectDataCopiesDirectory)
     EXPECT_TRUE(QFile::exists(destFile));
 }
 
+TEST(GtProject, projectDataDirectoryRegistrationRejectsUnsafePathsAndCollisions)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    ASSERT_TRUE(writeProjectFile(temp.path(), QStringLiteral("Project Data")));
+    TestProject project(temp.path());
+    const auto module = QStringLiteral("Example Module");
+    const auto directory = QStringLiteral("module-state");
+    const auto extension = QStringLiteral(".data");
+
+    EXPECT_FALSE(project.files().registerProjectDataDirectory(
+        module, QStringLiteral("../module-state")));
+    EXPECT_FALSE(project.files().registerProjectDataDirectory(
+        module, QStringLiteral("backup/module-state")));
+    EXPECT_FALSE(project.files().registerProjectDataDirectory(
+        module, directory, {QStringLiteral("*.data")}));
+    ASSERT_TRUE(project.files().registerProjectDataDirectory(
+        module, directory, {extension}));
+    EXPECT_TRUE(project.files().registerProjectDataDirectory(
+        module, directory, {extension}));
+    EXPECT_FALSE(project.files().registerProjectDataDirectory(
+        QStringLiteral("Other Module"), directory, {extension}));
+    EXPECT_FALSE(project.files().registerProjectDataDirectory(
+        module, QStringLiteral("MODULE-STATE/child"), {extension}));
+}
+
+TEST(GtProject, restoreUnderstandsLegacyDirectoryAndSkipsUnknownFilters)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    const QDir root(temp.path());
+    const auto backupName = QStringLiteral("20261202100000");
+    const auto backupPath = QStringLiteral("backup/") + backupName;
+    ASSERT_TRUE(root.mkpath(backupPath));
+    ASSERT_TRUE(root.mkpath(QStringLiteral("legacy")));
+    ASSERT_TRUE(root.mkpath(QStringLiteral("future")));
+
+    auto write = [&root](const QString& name, const QByteArray& data) {
+        QFile file(root.filePath(name));
+        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+    };
+    const QByteArray manifest = R"(
+<GTLAB projectname="Managed Restore" version="2.1.0">
+  <PROJECTFILES>
+    <DIRECTORY name="legacy"/>
+    <MODULE-DATA-DIRECTORY path="future" module="Example Module">
+      <PATTERN>index-*.data</PATTERN>
+    </MODULE-DATA-DIRECTORY>
+  </PROJECTFILES>
+</GTLAB>)";
+    ASSERT_TRUE(write(GtProject::mainFilename(), manifest));
+    ASSERT_TRUE(write(backupPath + QLatin1Char('/') + GtProject::mainFilename(),
+                      manifest));
+    const auto legacy = QStringLiteral("legacy/new.data");
+    const auto future = QStringLiteral("future/index-new.data");
+    ASSERT_TRUE(write(legacy, "Legacy managed data"));
+    ASSERT_TRUE(write(future, "Data matched by an unknown filter"));
+
+    TestProject project(temp.path());
+    ASSERT_EQ(project.restoreBackupFiles(backupName), GtProject::RestoreStatus::Success);
+    EXPECT_FALSE(QFileInfo::exists(root.filePath(legacy)));
+    EXPECT_TRUE(QFileInfo::exists(root.filePath(future)));
+}
+
 TEST(GtProject, copyProjectDataSkipsBackupsWhenFlagNotSet)
 {
     QTemporaryDir srcDir;
