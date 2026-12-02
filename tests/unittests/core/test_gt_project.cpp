@@ -464,10 +464,10 @@ TEST(GtProject, projectDataDirectoryRegistrationRejectsUnsafePathsAndCollisions)
         module, QStringLiteral("backup/module-state")));
     EXPECT_FALSE(project.files().registerProjectDataDirectory(
         module, directory, {QStringLiteral("*.data")}));
-    ASSERT_TRUE(project.files().registerProjectDataDirectory(
-        module, directory, {extension}));
-    EXPECT_TRUE(project.files().registerProjectDataDirectory(
-        module, directory, {extension}));
+    ASSERT_TRUE(project.files().registerProjectDataDirectory(module, directory,
+                                                             {extension}));
+    EXPECT_TRUE(project.files().registerProjectDataDirectory(module, directory,
+                                                             {extension}));
     EXPECT_FALSE(project.files().registerProjectDataDirectory(
         QStringLiteral("Other Module"), directory, {extension}));
     EXPECT_FALSE(project.files().registerProjectDataDirectory(
@@ -487,7 +487,8 @@ TEST(GtProject, restoreUnderstandsLegacyDirectoryAndSkipsUnknownFilters)
 
     auto write = [&root](const QString& name, const QByteArray& data) {
         QFile file(root.filePath(name));
-        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+        return file.open(QIODevice::WriteOnly) &&
+               file.write(data) == data.size();
     };
     const QByteArray manifest = R"(
 <GTLAB projectname="Managed Restore" version="2.1.0">
@@ -507,7 +508,8 @@ TEST(GtProject, restoreUnderstandsLegacyDirectoryAndSkipsUnknownFilters)
     ASSERT_TRUE(write(future, "Data matched by an unknown filter"));
 
     TestProject project(temp.path());
-    ASSERT_EQ(project.restoreBackupFiles(backupName), GtProject::RestoreStatus::Success);
+    ASSERT_EQ(project.restoreBackupFiles(backupName),
+              GtProject::RestoreStatus::Success);
     EXPECT_FALSE(QFileInfo::exists(root.filePath(legacy)));
     EXPECT_TRUE(QFileInfo::exists(root.filePath(future)));
 }

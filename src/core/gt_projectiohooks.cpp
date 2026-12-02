@@ -39,14 +39,16 @@ template <typename Hook>
 using HookList = QList<Registration<Hook>> Registry::*;
 
 template <typename Hook>
-bool registerHook(QObject* owner, Hook hook, HookList<Hook> list)
+bool
+registerHook(QObject* owner, Hook hook, HookList<Hook> list)
 {
     auto* active = registry();
     if (!active || !owner || !hook) return false;
 
     const QMutexLocker lock{&active->mutex};
     auto& entries = active->*list;
-    const auto duplicate = std::any_of(entries.cbegin(), entries.cend(),
+    const auto duplicate = std::any_of(
+        entries.cbegin(), entries.cend(),
         [owner](const auto& entry) { return entry.owner == owner; });
     if (duplicate) return false;
 
@@ -57,13 +59,17 @@ bool registerHook(QObject* owner, Hook hook, HookList<Hook> list)
         const QMutexLocker lock{&active->mutex};
         auto& entries = active->*list;
         entries.erase(std::remove_if(entries.begin(), entries.end(),
-            [](const auto& entry) { return entry.owner.isNull(); }), entries.end());
+                                     [](const auto& entry) {
+                                         return entry.owner.isNull();
+                                     }),
+                      entries.end());
     });
     return true;
 }
 
 template <typename Hook>
-QList<Hook> hooks(HookList<Hook> list)
+QList<Hook>
+hooks(HookList<Hook> list)
 {
     auto* active = registry();
     if (!active) return {};

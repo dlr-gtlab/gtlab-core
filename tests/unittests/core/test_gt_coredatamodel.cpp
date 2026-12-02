@@ -424,31 +424,37 @@ TEST_F(ProjectLifecycleTest, persistsAndRestoresModuleDataWithoutPackage)
     };
     auto write = [&root](const QString& relativePath, const QByteArray& data) {
         QFile file(root.filePath(relativePath));
-        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+        return file.open(QIODevice::WriteOnly) &&
+               file.write(data) == data.size();
     };
 
     bool failSave = false;
     auto owner = std::make_unique<QObject>();
-    ASSERT_TRUE(gt::registerProjectLoadHook(owner.get(), [&](const GtProject& source) {
-        auto catalog = std::make_unique<ProjectHookCatalog>();
-        catalog->setObjectName(QString::fromUtf8(read(QDir(source.path()).filePath(fileA))));
-        return catalog;
-    }));
-    ASSERT_TRUE(gt::registerProjectSaveHook(owner.get(), [&](GtProject& target) {
-        auto* catalog = target.findDirectChild<ProjectHookCatalog*>();
-        if (!catalog) return true;
-        if (!target.files().registerProjectDataDirectory(
-                module, directory, {QStringLiteral(".example"), QStringLiteral(".data")}))
-        {
-            return false;
-        }
-        const QDir targetRoot(target.path());
-        if (!targetRoot.mkpath(directory)) return false;
-        QSaveFile file(targetRoot.filePath(fileA));
-        const auto data = catalog->objectName().toUtf8();
-        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() &&
-               !failSave && file.commit();
-    }));
+    ASSERT_TRUE(
+        gt::registerProjectLoadHook(owner.get(), [&](const GtProject& source) {
+            auto catalog = std::make_unique<ProjectHookCatalog>();
+            catalog->setObjectName(
+                QString::fromUtf8(read(QDir(source.path()).filePath(fileA))));
+            return catalog;
+        }));
+    ASSERT_TRUE(
+        gt::registerProjectSaveHook(owner.get(), [&](GtProject& target) {
+            auto* catalog = target.findDirectChild<ProjectHookCatalog*>();
+            if (!catalog) return true;
+            if (!target.files().registerProjectDataDirectory(
+                    module, directory,
+                    {QStringLiteral(".example"), QStringLiteral(".data")}))
+            {
+                return false;
+            }
+            const QDir targetRoot(target.path());
+            if (!targetRoot.mkpath(directory)) return false;
+            QSaveFile file(targetRoot.filePath(fileA));
+            const auto data = catalog->objectName().toUtf8();
+            return file.open(QIODevice::WriteOnly) &&
+                   file.write(data) == data.size() && !failSave &&
+                   file.commit();
+        }));
 
     ASSERT_TRUE(gtDataModel->openProject(project));
     auto* catalog = project->findDirectChild<ProjectHookCatalog*>();
@@ -479,9 +485,10 @@ TEST_F(ProjectLifecycleTest, persistsAndRestoresModuleDataWithoutPackage)
 
     project->createBackup();
     const auto backups = QDir(root.filePath(QStringLiteral("backup")))
-        .entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+                             .entryList(QDir::Dirs | QDir::NoDotAndDotDot);
     ASSERT_EQ(backups.size(), 1);
-    const QDir backup(root.filePath(QStringLiteral("backup/") + backups.constFirst()));
+    const QDir backup(
+        root.filePath(QStringLiteral("backup/") + backups.constFirst()));
     EXPECT_EQ(read(backup.filePath(fileA)), QByteArray("Saved A"));
     EXPECT_EQ(read(backup.filePath(GtProject::mainFilename())), savedManifest);
 
@@ -493,8 +500,9 @@ TEST_F(ProjectLifecycleTest, persistsAndRestoresModuleDataWithoutPackage)
     EXPECT_TRUE(read(manifest).contains("MODULE-DATA-DIRECTORY"));
 
     GtProjectProvider provider(project);
-    std::unique_ptr<GtProject> duplicate(provider.duplicateProject(
-        QStringLiteral("Copied Module Data"), gtTestHelper->newTempDir().absolutePath()));
+    std::unique_ptr<GtProject> duplicate(
+        provider.duplicateProject(QStringLiteral("Copied Module Data"),
+                                  gtTestHelper->newTempDir().absolutePath()));
     ASSERT_NE(duplicate, nullptr);
     const QDir copied(duplicate->path());
     EXPECT_EQ(read(copied.filePath(fileA)), QByteArray("Saved A"));
@@ -513,7 +521,8 @@ TEST_F(ProjectLifecycleTest, persistsAndRestoresModuleDataWithoutPackage)
     EXPECT_FALSE(QFileInfo::exists(root.filePath(fileB)));
     EXPECT_FALSE(QFileInfo::exists(root.filePath(secondSuffixFile)));
     EXPECT_EQ(read(root.filePath(unrelatedFile)), QByteArray("Keep notes"));
-    EXPECT_EQ(read(root.filePath(outsideFile)), QByteArray("Keep outside data"));
+    EXPECT_EQ(read(root.filePath(outsideFile)),
+              QByteArray("Keep outside data"));
 }
 
 TEST_F(ProjectLifecycleTest, duplicatePreservesTaskUuids)

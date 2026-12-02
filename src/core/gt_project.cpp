@@ -161,10 +161,11 @@ gt::xml::ClassModuleMap
 taskClassModuleIds(const QString& projectPath)
 {
     gt::xml::ClassModuleMap result;
-    QDirIterator files(QDir(projectPath).filePath(
-                           QLatin1String(gt::project::detail::tasksDirectory)),
-                       {QLatin1Char('*') + QLatin1String(gt::project::detail::taskSuffix)}, QDir::Files,
-                       QDirIterator::Subdirectories);
+    QDirIterator files(
+        QDir(projectPath)
+            .filePath(QLatin1String(gt::project::detail::tasksDirectory)),
+        {QLatin1Char('*') + QLatin1String(gt::project::detail::taskSuffix)},
+        QDir::Files, QDirIterator::Subdirectories);
     while (files.hasNext())
     {
         QFile file(files.next());
@@ -368,12 +369,13 @@ GtProject::upgradeProjectData()
     entryList << pdir.absoluteFilePath(mainFilename());
 
     //exted list with task files
-    const auto tasksPath = QDir(pimpl->path).filePath(
-        QLatin1String(gt::project::detail::tasksDirectory));
-    QDirIterator it(tasksPath,
-                    {QLatin1Char('*') + QLatin1String(gt::project::detail::taskSuffix)},
-                    QDir::Files,
-                    QDirIterator::Subdirectories);
+    const auto tasksPath =
+        QDir(pimpl->path)
+            .filePath(QLatin1String(gt::project::detail::tasksDirectory));
+    QDirIterator it(
+        tasksPath,
+        {QLatin1Char('*') + QLatin1String(gt::project::detail::taskSuffix)},
+        QDir::Files, QDirIterator::Subdirectories);
 
     while (it.hasNext())
     {
@@ -408,18 +410,19 @@ backupContentsFilter(bool includeBackups, bool includeMessage)
     QStringList exclusions;
     if (!includeBackups)
     {
-        exclusions.append(QRegularExpression::escape(
-            QString::fromLatin1(gt::project::detail::backupDirectory)) +
-            QLatin1Char('/'));
+        exclusions.append(QRegularExpression::escape(QString::fromLatin1(
+                              gt::project::detail::backupDirectory)) +
+                          QLatin1Char('/'));
     }
     if (!includeMessage)
     {
-        exclusions.append(QRegularExpression::escape(
-            gt::project::backUpMessageFileName()) + QLatin1Char('$'));
+        exclusions.append(
+            QRegularExpression::escape(gt::project::backUpMessageFileName()) +
+            QLatin1Char('$'));
     }
     if (exclusions.isEmpty()) return {};
-    return QRegularExpression(QStringLiteral("^(?!%1).*$")
-                                  .arg(exclusions.join(QLatin1Char('|'))));
+    return QRegularExpression(
+        QStringLiteral("^(?!%1).*$").arg(exclusions.join(QLatin1Char('|'))));
 }
 
 } // namespace
@@ -436,8 +439,9 @@ gt::project::copyProjectData(const QDir& projectDir,
         copyDirFlags |= gt::filesystem::OverwriteFiles;
     }
 
-    const auto filter = backupContentsFilter(copyProjectFlags & IncludeBackups,
-                                             !(copyProjectFlags & IgnoreBackupMd));
+    const auto filter =
+        backupContentsFilter(copyProjectFlags & IncludeBackups,
+                             !(copyProjectFlags & IgnoreBackupMd));
     return filesystem::copyDir(projectDir, targetDir, copyDirFlags, filter);
 }
 
@@ -664,7 +668,8 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
     const QDir projectDir(path());
     assert(projectDir.exists());
 
-    const QDir backupDir(QDir(gt::project::backupDirPath(*this)).filePath(timeStamp));
+    const QDir backupDir(
+        QDir(gt::project::backupDirPath(*this)).filePath(timeStamp));
     if (!backupDir.exists())
     {
         gtError().nospace().noquote()
@@ -676,9 +681,8 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
     // We reload project.gtlab after copying so this closed GtProject reflects
     // the restored package set on reopen; if copying or manifest validation
     // fails, we roll back the directory and restore the previous metadata.
-    const auto backupFiles =
-        gt::filesystem::directoryEntries(backupDir, true,
-                                         backupContentsFilter(false, false));
+    const auto backupFiles = gt::filesystem::directoryEntries(
+        backupDir, true, backupContentsFilter(false, false));
     // The current saved declaration authorizes removal of additional files.
     // The backup's declarations are restored with its project.gtlab.
     GtProjectFiles currentFiles(path());
@@ -1279,15 +1283,13 @@ GtProject::saveProjectOverallData(const GtProject* duplicateSource)
 
     gtDebug().noquote() << tr("Saving project '%1'...").arg(objectName());
 
-    for (const auto& hook : gt::detail::projectSaveHooks())
-    {
-        if (!hook(*this))
-        {
+    const auto hooks = gt::detail::projectSaveHooks();
+    if (!std::all_of(hooks.cbegin(), hooks.cend(), [this](const auto& hook) {
+            if (hook(*this)) return true;
             gtError() << tr("Could not save module data for project '%1'.")
                              .arg(objectName());
             return false;
-        }
-    }
+        })) return false;
 
     if (duplicateSource &&
         !pimpl->projectFiles.copyUnclaimedData(duplicateSource->files()))

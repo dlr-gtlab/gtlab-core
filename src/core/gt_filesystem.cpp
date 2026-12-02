@@ -24,8 +24,8 @@ dirEntriesImpl(const QDir& dir, const QString& prefix, bool recursive,
         return;
     }
 
-    const auto linkFilter = skipLinks ? QDir::Filters(QDir::NoSymLinks)
-                                     : QDir::Filters{};
+    const auto linkFilter =
+        skipLinks ? QDir::Filters(QDir::NoSymLinks) : QDir::Filters{};
     auto files = dir.entryList(QDir::Files | linkFilter);
     std::transform(files.begin(), files.end(), files.begin(),
                    [&prefix](const QString& fname) {
@@ -36,8 +36,8 @@ dirEntriesImpl(const QDir& dir, const QString& prefix, bool recursive,
 
     if (recursive)
     {
-        const auto directories = dir.entryInfoList(
-            QDir::Dirs | QDir::NoDotAndDotDot | linkFilter);
+        const auto directories =
+            dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | linkFilter);
         for (const auto& directory : directories)
         {
             if (skipLinks && directory.isJunction()) continue;
@@ -89,14 +89,15 @@ gt::filesystem::isValidRelativeDirectory(const QString& path)
     static const QRegularExpression invalidChars(
         QStringLiteral(R"([\\:<>"|?*\x00-\x1f])"));
     static const QRegularExpression deviceName(
-        QStringLiteral(R"(\A(CON|PRN|AUX|NUL|COM[1-9\x{00B9}\x{00B2}\x{00B3}]|LPT[1-9\x{00B9}\x{00B2}\x{00B3}])(?:\.|\z))"),
+        QStringLiteral(
+            R"(\A(CON|PRN|AUX|NUL|COM[1-9\x{00B9}\x{00B2}\x{00B3}]|LPT[1-9\x{00B9}\x{00B2}\x{00B3}])(?:\.|\z))"),
         QRegularExpression::CaseInsensitiveOption);
     if (path.contains(invalidChars)) return false;
 
     const auto parts = path.split(QLatin1Char('/'));
     return std::all_of(parts.cbegin(), parts.cend(), [](const QString& part) {
-        return !part.isEmpty() &&
-               part == part.trimmed() && !part.endsWith(QLatin1Char('.')) &&
+        return !part.isEmpty() && part == part.trimmed() &&
+               !part.endsWith(QLatin1Char('.')) &&
                !deviceName.match(part).hasMatch();
     });
 }

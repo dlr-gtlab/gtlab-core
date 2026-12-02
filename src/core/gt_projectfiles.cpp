@@ -15,6 +15,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -44,7 +45,8 @@ validProjectDataDirectory(const QString& path)
     using namespace gt::project::detail;
     if (!gt::filesystem::isValidRelativeDirectory(path)) return false;
     // The existing project backup enumerates visible directories.
-    if (path.startsWith(QLatin1Char('.')) || path.contains(QStringLiteral("/.")))
+    if (path.startsWith(QLatin1Char('.')) ||
+        path.contains(QStringLiteral("/.")))
     {
         return false;
     }
@@ -55,9 +57,9 @@ validProjectDataDirectory(const QString& path)
         return false;
     }
     const auto& suffixes = coreProjectSuffixes();
-    return std::none_of(suffixes.cbegin(), suffixes.cend(), [&topLevel](const auto& suffix) {
-        return topLevel.endsWith(suffix);
-    });
+    return std::none_of(
+        suffixes.cbegin(), suffixes.cend(),
+        [&topLevel](const auto& suffix) { return topLevel.endsWith(suffix); });
 }
 
 QStringList
@@ -108,8 +110,8 @@ readRule(const QDomElement& element)
     }
 
     const auto module = element.attribute(moduleAttribute);
-    if (element.tagName() != directoryTag || element.attributes().count() != 2 ||
-        module.trimmed().isEmpty())
+    if (element.tagName() != directoryTag ||
+        element.attributes().count() != 2 || module.trimmed().isEmpty())
     {
         return std::nullopt;
     }
@@ -140,7 +142,9 @@ collectFiles(const QDir& projectDir, const DirectoryRule& rule)
     {
         if (rule.suffixes.isEmpty() ||
             std::any_of(rule.suffixes.cbegin(), rule.suffixes.cend(),
-                        [&file](const QString& suffix) { return file.endsWith(suffix); }))
+                        [&file](const QString& suffix) {
+                            return file.endsWith(suffix);
+                        }))
         {
             result.append(rule.path + QLatin1Char('/') + file);
         }
@@ -154,10 +158,11 @@ coreProjectFilePattern()
     using namespace gt::project::detail;
     static const auto pattern = [] {
         QStringList suffixPatterns;
-        for (const auto& suffix : coreProjectSuffixes())
-        {
-            suffixPatterns.append(QRegularExpression::escape(suffix));
-        }
+        std::transform(
+            coreProjectSuffixes().cbegin(), coreProjectSuffixes().cend(),
+            std::back_inserter(suffixPatterns), [](const QString& suffix) {
+                return QRegularExpression::escape(suffix);
+            });
         return QRegularExpression(
             QStringLiteral(R"(^[\w\s\-{}]+(?:%1)$|^%2/[\w\s\-{}\/]+%3$)")
                 .arg(suffixPatterns.join(QLatin1Char('|')),
@@ -171,17 +176,19 @@ coreProjectFilePattern()
 
 GtProjectFiles::GtProjectFiles(QString projectPath) :
     m_projectPath(std::move(projectPath))
-{
-}
+{ }
 
 bool
 GtProjectFiles::registerProjectDataDirectory(const QString& moduleId,
                                              const QString& relativeDirectory,
                                              const QStringList& suffixes)
 {
-    if (moduleId.trimmed().isEmpty() || !validProjectDataDirectory(relativeDirectory) ||
-        !std::all_of(suffixes.cbegin(), suffixes.cend(), gt::filesystem::isLiteralFileSuffix) ||
-        !gt::filesystem::isSafeRelativeDirectory(QDir(m_projectPath), relativeDirectory))
+    if (moduleId.trimmed().isEmpty() ||
+        !validProjectDataDirectory(relativeDirectory) ||
+        !std::all_of(suffixes.cbegin(), suffixes.cend(),
+                     gt::filesystem::isLiteralFileSuffix) ||
+        !gt::filesystem::isSafeRelativeDirectory(QDir(m_projectPath),
+                                                 relativeDirectory))
     {
         return false;
     }
@@ -213,7 +220,8 @@ GtProjectFiles::registerProjectDataDirectory(const QString& moduleId,
             legacy = entry;
             continue;
         }
-        if (rule->module != moduleId || rule->suffixes != normalized) return false;
+        if (rule->module != moduleId || rule->suffixes != normalized)
+            return false;
         alreadyRegistered = true;
     }
     if (alreadyRegistered) return true;
@@ -227,8 +235,10 @@ GtProjectFiles::registerProjectDataDirectory(const QString& moduleId,
         filter.appendChild(m_declarations.createTextNode(suffix));
         entry.appendChild(filter);
     }
-    if (legacy.isNull()) container.appendChild(entry);
-    else container.replaceChild(entry, legacy);
+    if (legacy.isNull())
+        container.appendChild(entry);
+    else
+        container.replaceChild(entry, legacy);
     return true;
 }
 
@@ -263,7 +273,9 @@ GtProjectFiles::managedFiles(const QDir& projectDir) const
          entry = entry.nextSiblingElement())
     {
         const auto rule = readRule(entry);
-        if (!rule || !gt::filesystem::isSafeRelativeDirectory(projectDir, rule->path)) continue;
+        if (!rule ||
+            !gt::filesystem::isSafeRelativeDirectory(projectDir, rule->path))
+            continue;
 
         // A conflicting declaration provides no unambiguous removal rule.
         bool conflict = false;
@@ -303,36 +315,43 @@ GtProjectFiles::copyUnclaimedData(const GtProjectFiles& source)
          entry = entry.nextSiblingElement())
     {
         const auto path = declaredPath(entry);
-        bool alreadyWritten = false;
-        for (auto existing = container.firstChildElement(); !existing.isNull();
-             existing = existing.nextSiblingElement())
-        {
-            const auto existingPath = declaredPath(existing);
-            if (path.isEmpty() || existingPath.isEmpty() ||
-                !overlaps(path, existingPath)) continue;
+        bool incompatible = false;
+        const auto existingEntries = container.childNodes();
+        const auto hasExistingRule = std::any_of(
+            existingEntries.begin(), existingEntries.end(),
+            [this, &path, &incompatible, &module](const QDomNode& node) {
+                const auto existing = node.toElement();
+                const auto existingPath = declaredPath(existing);
+                if (existing.isNull() || existingPath.isEmpty() ||
+                    !overlaps(path, existingPath))
+                {
+                    return false;
+                }
 
-            const auto previous = readRule(entry);
-            const auto current = readRule(existing);
-            if (!previous || !current || previous->path != current->path ||
-                (!previous->module.isEmpty() && previous->module != current->module))
-            {
-                return false;
-            }
-            alreadyWritten = true;
-            break;
+                const auto rule = readRule(existing);
+                incompatible = !rule || rule->path != path ||
+                               (!rule->module.isEmpty() &&
+                                rule->module != module);
+                return true;
+            });
+        if (hasExistingRule)
+        {
+            if (incompatible) return false;
+            continue;
         }
-        if (alreadyWritten) continue;
 
         // A missing handler cannot write its data into the duplicate. Copy
         // the saved files matched by its declaration and preserve the XML.
         if (const auto rule = readRule(entry))
         {
-            if (!gt::filesystem::isSafeRelativeDirectory(from, path)) return false;
+            if (!gt::filesystem::isSafeRelativeDirectory(from, path))
+                return false;
             const auto files = collectFiles(from, *rule);
             for (const auto& file : files)
             {
                 const auto relativeParent = QFileInfo(file).path();
-                if (!gt::filesystem::isSafeRelativeDirectory(to, relativeParent) ||
+                if (!gt::filesystem::isSafeRelativeDirectory(to,
+                                                             relativeParent) ||
                     !to.mkpath(relativeParent) ||
                     !QFile::copy(from.filePath(file), to.filePath(file)))
                 {
