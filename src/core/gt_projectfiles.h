@@ -15,24 +15,20 @@
 class QDir;
 class GtProject;
 
-/** File declarations stored in a project's manifest. */
+/** @brief File declarations stored in a project's manifest. */
 class GT_CORE_EXPORT GtProjectFiles
 {
 public:
     /**
-     * Declares a directory for files a module persists as project state.
-     * The relative directory uses forward slashes. An empty suffix list
-     * covers the whole subtree. Otherwise a file must end in at least one of
-     * the literal suffixes, including the leading dot (e.g. ".gtblueprint").
+     * @brief Declares a directory for files written by a module's save routine.
+     * @param moduleId ID of the module that writes the files.
+     * @param relativeDirectory Project-relative path with forward slashes.
+     * @param suffixes Literal suffixes including the leading dot. An empty
+     * list covers all files in the subtree.
+     * @return true if registered or already declared with the same settings.
      *
-     * Restore replaces matching files with the backed-up versions and may
-     * remove matching files created since the backup. Use this for project
-     * data written by the module's save routine. Imported files and
-     * calculator outputs have their own lifecycle.
-     *
-     * Repeating an identical declaration succeeds. An overlapping directory,
-     * an unsafe path or an incompatible declaration returns false. Call
-     * before writing module data and propagate failure to the project save.
+     * Register before writing files and abort the save if registration fails.
+     * Restoring a backup may replace or remove matching files.
      */
     bool registerProjectDataDirectory(const QString& moduleId,
                                       const QString& relativeDirectory,

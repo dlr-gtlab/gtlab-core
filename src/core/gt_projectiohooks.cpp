@@ -19,6 +19,7 @@
 namespace
 {
 
+/** @brief Stores a hook and tracks its optional lifetime owner. */
 template <typename Hook>
 struct Registration
 {
@@ -27,6 +28,7 @@ struct Registration
     Hook hook;
 };
 
+/** @brief Stores load and save registrations behind a shared mutex. */
 struct Registry
 {
     QMutex mutex;
@@ -36,6 +38,7 @@ struct Registry
 
 Q_GLOBAL_STATIC(Registry, registry)
 
+/** @brief Selects the registry member for a hook type. */
 template <typename Hook>
 using HookList = QList<Registration<Hook>> Registry::*;
 

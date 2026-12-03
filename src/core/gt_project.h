@@ -411,8 +411,11 @@ private:
     bool saveModuleData();
 
     /**
-     * @brief saveProjectOverallData
-     * @return success
+     * @brief Runs the module save hooks and writes the project manifest.
+     * @param duplicateSource Original project for Save As. Supplies saved files
+     * and declarations for directories the duplicate's hooks did not register.
+     * Pass nullptr for a regular save.
+     * @return true on success.
      */
     bool saveProjectOverallData(const GtProject* duplicateSource = nullptr);
 
