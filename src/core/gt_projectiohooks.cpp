@@ -22,7 +22,8 @@ namespace
 template <typename Hook>
 struct Registration
 {
-    QPointer<QObject> owner;
+    QPointer<QObject> lifetimeOwner;
+    bool hasLifetimeOwner = false;
     Hook hook;
 };
 
@@ -40,30 +41,38 @@ using HookList = QList<Registration<Hook>> Registry::*;
 
 template <typename Hook>
 bool
-registerHook(QObject* owner, Hook hook, HookList<Hook> list)
+registerHook(Hook hook, QObject* lifetimeOwner, HookList<Hook> list)
 {
     auto* active = registry();
-    if (!active || !owner || !hook) return false;
+    if (!active || !hook) return false;
 
     const QMutexLocker lock{&active->mutex};
     auto& entries = active->*list;
-    const auto duplicate = std::any_of(
-        entries.cbegin(), entries.cend(),
-        [owner](const auto& entry) { return entry.owner == owner; });
+    const auto duplicate = lifetimeOwner && std::any_of(
+        entries.cbegin(), entries.cend(), [lifetimeOwner](const auto& entry) {
+            return entry.hasLifetimeOwner &&
+                   entry.lifetimeOwner == lifetimeOwner;
+        });
     if (duplicate) return false;
 
-    entries.append(Registration<Hook>{owner, std::move(hook)});
-    QObject::connect(owner, &QObject::destroyed, [list] {
-        auto* active = registry();
-        if (!active) return;
-        const QMutexLocker lock{&active->mutex};
-        auto& entries = active->*list;
-        entries.erase(std::remove_if(entries.begin(), entries.end(),
-                                     [](const auto& entry) {
-                                         return entry.owner.isNull();
-                                     }),
-                      entries.end());
-    });
+    entries.append(Registration<Hook>{QPointer<QObject>{lifetimeOwner},
+                                      lifetimeOwner != nullptr,
+                                      std::move(hook)});
+    if (lifetimeOwner)
+    {
+        QObject::connect(lifetimeOwner, &QObject::destroyed, [list] {
+            auto* active = registry();
+            if (!active) return;
+            const QMutexLocker lock{&active->mutex};
+            auto& entries = active->*list;
+            entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                         [](const auto& entry) {
+                                             return entry.hasLifetimeOwner &&
+                                                    entry.lifetimeOwner.isNull();
+                                         }),
+                          entries.end());
+        });
+    }
     return true;
 }
 
@@ -78,7 +87,8 @@ hooks(HookList<Hook> list)
     QList<Hook> result;
     for (const auto& entry : active->*list)
     {
-        if (entry.owner) result.append(entry.hook);
+        if (!entry.hasLifetimeOwner || entry.lifetimeOwner)
+            result.append(entry.hook);
     }
     return result;
 }
@@ -86,15 +96,15 @@ hooks(HookList<Hook> list)
 } // namespace
 
 bool
-gt::registerProjectLoadHook(QObject* owner, ProjectLoadHook hook)
+gt::registerProjectLoadHook(ProjectLoadHook hook, QObject* lifetimeOwner)
 {
-    return registerHook(owner, std::move(hook), &Registry::loadHooks);
+    return registerHook(std::move(hook), lifetimeOwner, &Registry::loadHooks);
 }
 
 bool
-gt::registerProjectSaveHook(QObject* owner, ProjectSaveHook hook)
+gt::registerProjectSaveHook(ProjectSaveHook hook, QObject* lifetimeOwner)
 {
-    return registerHook(owner, std::move(hook), &Registry::saveHooks);
+    return registerHook(std::move(hook), lifetimeOwner, &Registry::saveHooks);
 }
 
 QList<gt::ProjectLoadHook>
