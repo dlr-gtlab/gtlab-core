@@ -201,15 +201,16 @@ gt::gui::detail::initializeProcessDockPages(QStackedWidget* stack,
         }
         pageIds.insert(id);
 
-        const int pageIndex = stack->addWidget(page.get());
-        selector->setTabData(selector->addTab(page->icon(), page->title()), id);
-        QObject::connect(page.get(), &GtProcessDockPage::activationRequested, dock,
+        GtProcessDockPage* rawPage = page.get();
+        const int pageIndex = stack->addWidget(page.release());
+        selector->setTabData(
+            selector->addTab(rawPage->icon(), rawPage->title()), id);
+        QObject::connect(rawPage, &GtProcessDockPage::activationRequested, dock,
                          [selector, dock, pageIndex]() {
                              selector->setCurrentIndex(pageIndex);
                              dock->show();
                              dock->raise();
                          });
-        page.release();
     }
 
     selector->setVisible(stack->count() > 1);
