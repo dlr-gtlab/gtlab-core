@@ -141,6 +141,13 @@ private:
     std::unique_ptr<Impl> m_impl;
 
     /**
+     * @brief Pastes a copied process object under the selected parent.
+     * @param obj Object to paste.
+     * @param parent Parent receiving the object.
+     */
+    bool pasteElement(std::unique_ptr<GtObject> obj, GtObject* parent);
+
+    /**
      * @brief Determines the current Task Group from the process data and
      * updates the corresponding GUI components in the process dock.
      */
