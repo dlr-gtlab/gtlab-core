@@ -99,9 +99,9 @@ public:
 
     /**
      * @brief Returns true if connection is already connected.
-     * @return Whether connetion is connected or not.
+     * @return Whether connection is connected or not.
      */
-    bool isConnected();
+    bool isConnected() const;
 
     /**
      * @brief Returns the source property of the connection.

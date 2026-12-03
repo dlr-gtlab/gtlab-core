@@ -209,7 +209,7 @@ GtPropertyConnection::valueFromSource() const
 }
 
 bool
-GtPropertyConnection::isConnected()
+GtPropertyConnection::isConnected() const
 {
     // check source property pointer
     return (m_sourcePropObj != nullptr);
