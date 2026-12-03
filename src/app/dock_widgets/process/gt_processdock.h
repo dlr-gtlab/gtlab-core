@@ -71,7 +71,7 @@ public slots:
      * @brief copies process element at index
      * @param index
      */
-    void copyElement(const QModelIndex& index);
+    bool copyElement(const QModelIndex& index);
 
     /**
      * @brief renameElement open texteditor to rename the object which is
@@ -101,20 +101,13 @@ public slots:
      * @brief pastes process element at index
      * @param index
      */
-    void pasteElement(GtObject* parent);
-
-    /**
-     * @brief pasteElement
-     * @param obj
-     * @param parent
-     */
-    void pasteElement(GtObject* obj, GtObject* parent);
+    bool pasteElement(GtObject* parent);
 
     /**
      * @brief pasteElement
      * @param parentIndex
      */
-    void pasteElement(const QModelIndex& parentIndex);
+    bool pasteElement(const QModelIndex& parentIndex);
 
     /**
      * @brief sets skip status to component at index
@@ -140,6 +133,13 @@ protected:
     void projectChangedEvent(GtProject* project) override;
 
 private:
+    /**
+     * @brief pasteElement
+     * @param obj
+     * @param parent
+     */
+    bool pasteElement(std::unique_ptr<GtObject> obj, GtObject* parent);
+
     /// Combobox for task group selection
     QComboBox* m_taskGroupSelection;
 
@@ -248,16 +248,6 @@ private:
      * @return
      */
     GtProcessComponent* componentByModelIndex(const QModelIndex& index);
-
-    /**
-     * @brief Updates property connections in a copied object based on the
-     *  information contained in the original object
-     * @param orig
-     * @param copy
-     * @return
-     */
-    bool mapPropertyConnections(GtTask* orig,
-                                GtTask* copy);
 
     /**
      * @brief Updates list of last used process elements.
