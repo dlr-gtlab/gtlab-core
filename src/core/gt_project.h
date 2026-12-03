@@ -16,13 +16,13 @@
 #include <QStringList>
 #include <QMap>
 #include <memory>
+#include <vector>
 
 #include "gt_object.h"
 #include "gt_session.h"
 #include "gt_stringproperty.h"
 #include "gt_filesystem.h"
 #include <gt_projectsettings.h>
-#include "gt_projectfiles.h"
 
 class QDomDocument;
 class QXmlStreamWriter;
@@ -50,6 +50,7 @@ class GT_CORE_EXPORT GtProject : public GtObject
     friend class GtSaveProjectHelper;
     friend class GtProjectUI;
     friend class GtProjectTestAccess;
+    friend class GtProjectAnalyzer;
 
 public:
     /**
@@ -62,10 +63,6 @@ public:
      * @return path to project directory
      */
     const QString& path() const;
-
-    /** Module-owned project data declarations persisted in project.gtlab. */
-    GtProjectFiles& files();
-    const GtProjectFiles& files() const;
 
     /**
      * @brief Returns dataset storage location for given module.
@@ -401,8 +398,11 @@ private:
      */
     GtObjectList readModuleData();
 
-    /// Reads project objects supplied by modules without a package.
-    GtObjectList readHookData();
+    /// Loads and records problems with module project state.
+    std::vector<std::unique_ptr<GtObject>> readProjectState();
+    QStringList projectStateErrors() const;
+    bool saveProjectState(const GtProject& source, bool duplicate,
+                          QDomElement& root, QDomDocument& doc);
 
     /**
      * @brief saveModuleData
@@ -412,12 +412,10 @@ private:
 
     /**
      * @brief Runs the module save hooks and writes the project manifest.
-     * @param duplicateSource Original project for Save As. Supplies saved files
-     * and declarations for directories the duplicate's hooks did not register.
-     * Pass nullptr for a regular save.
      * @return true on success.
      */
-    bool saveProjectOverallData(const GtProject* duplicateSource = nullptr);
+    bool saveProjectOverallData();
+    bool saveProjectOverallData(const GtProject* duplicateSource);
 
     /**
      * @brief externalize all objects. If internalizeOnSave flag is set to true

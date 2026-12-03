@@ -9,11 +9,11 @@
  *  Tel.: +49 2203 601 2907
  */
 
+#include "gt_projectanalyzer.h"
+
 #include "gt_coreapplication.h"
 #include "gt_footprint.h"
 #include "gt_objectmemento.h"
-
-#include "gt_projectanalyzer.h"
 
 #include <memory>
 
@@ -22,6 +22,8 @@ class GtProjectAnalyzerImpl
 public:
     /// Unknown classes
     QStringList m_unknownClasses;
+
+    QStringList m_projectStateErrors;
 
     /// footprint of project file
     QString m_footPrint;
@@ -43,6 +45,7 @@ GtProjectAnalyzer::GtProjectAnalyzer(const GtProject *project)
     {
         // read information
         m_pimpl->readData(project);
+        m_pimpl->m_projectStateErrors = project->projectStateErrors();
     }
 }
 
@@ -51,7 +54,8 @@ GtProjectAnalyzer::~GtProjectAnalyzer() = default;
 bool
 GtProjectAnalyzer::hasIrregularities()
 {
-    if (m_pimpl->m_footPrint.isEmpty())
+    if (m_pimpl->m_footPrint.isEmpty() ||
+        !m_pimpl->m_projectStateErrors.isEmpty())
     {
         return true;
     }
@@ -70,6 +74,12 @@ QStringList
 GtProjectAnalyzer::unknownClasses()
 {
     return m_pimpl->m_unknownClasses;
+}
+
+QStringList
+GtProjectAnalyzer::projectStateErrors() const
+{
+    return m_pimpl->m_projectStateErrors;
 }
 
 GtFootprint

@@ -331,7 +331,7 @@ GtCoreDatamodel::openProject(GtProject* project)
     initProjectStates(project);
 
     // collect project data
-    GtObjectList data = GtSession::loadProjectData(project);
+    GtObjectList data = m_session->loadProjectData(project);
 
     if (!appendProjectData(project, data))
     {

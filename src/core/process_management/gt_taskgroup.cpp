@@ -24,14 +24,14 @@
 #include "gt_task.h"
 #include "gt_objectfactory.h"
 #include "gt_xmlutilities.h"
-#include "internal/gt_platformspecifics.h"
 #include "internal/gt_projectlayout.h"
-
-static const char* S_INDEX_FILE_NAME = "index.json";
-static const char* S_CLASS_PROVIDERS_PROPERTY = "_gt_classProviders";
+#include "internal/gt_platformspecifics.h"
 
 using gt::project::detail::tasksDirectory;
 using gt::project::detail::taskSuffix;
+
+static const char* S_INDEX_FILE_NAME = "index.json";
+static const char* S_CLASS_PROVIDERS_PROPERTY = "_gt_classProviders";
 
 namespace
 {
@@ -93,8 +93,7 @@ public:
 
     std::unique_ptr<GtObject> createTaskFromFile(const QString& filePath) const;
 
-    static bool saveTaskToFile(const GtTask* task,
-                               const QString& taskGroupDirectory);
+    bool saveTaskToFile(const GtTask* task, const QString& groupPath) const;
 
     static bool createSubFolder(QDir& dir,
                          const QString& subFolderId);
@@ -185,8 +184,7 @@ GtTaskGroup::read(const QString& projectPath,
             continue;
         }
 
-        auto* task = newTask.get();
-        if (task->isDummy())
+        if (newTask.get()->isDummy())
         {
             gtDebug().medium().nospace() << "dummy task created ("
                                          << newTask->uuid() << ")";
@@ -194,8 +192,7 @@ GtTaskGroup::read(const QString& projectPath,
 
         else
         {
-            assert(qobject_cast<GtTask*>(task) &&
-                   "newTask must be of type GtTask.");
+            assert(qobject_cast<GtTask*>(newTask.get()) && "newTask must be of type GtTask.");
         }
 
         appendChild(newTask.release());
@@ -224,12 +221,11 @@ GtTaskGroup::save(const QString& projectPath,
         return false;
     }
 
-    QString taskGroupDirectory = m_pimpl->path(projectPath, scope);
-    assert(!taskGroupDirectory.isEmpty());
+    QString groupPath = m_pimpl->path(projectPath, scope);
+    assert(!groupPath.isEmpty());
 
     // get the list of the existing task files
-    QStringList taskFilesToRemove =
-        QDir{taskGroupDirectory}.entryList(QDir::Files);
+    QStringList taskFilesToRemove = QDir{groupPath}.entryList(QDir::Files);
     taskFilesToRemove.removeOne(S_INDEX_FILE_NAME);
 
     // externalize tasks
@@ -256,7 +252,7 @@ GtTaskGroup::save(const QString& projectPath,
     // remove task files that are no longer known by the task group
     for (const auto& fileName : qAsConst(taskFilesToRemove))
     {
-        QFile{taskGroupDirectory + QDir::separator() + fileName}.remove();
+        QFile{groupPath + QDir::separator() + fileName}.remove();
     }
 
     // final step: update index file
@@ -303,16 +299,16 @@ QString
 GtTaskGroup::scopePath(const QString& projectPath,
                        const SCOPE scope)
 {
-    QString scopeIdentifier = GtTaskGroup::scopeId(scope);
+    QString scopeId = GtTaskGroup::scopeId(scope);
 
-    if (scopeIdentifier.isEmpty())
+    if (scopeId.isEmpty())
     {
         gtError() << tr("Invalid task group scope");
         return {};
     }
 
     return projectPath + QDir::separator() + tasksDirectory +
-           QDir::separator() + scopeIdentifier;
+           QDir::separator() + scopeId;
 }
 
 QString
@@ -597,11 +593,9 @@ GtTaskGroup::Impl::createTaskFromFile(const QString& filePath) const
 }
 
 bool
-GtTaskGroup::Impl::saveTaskToFile(const GtTask* task,
-                                  const QString& taskGroupDirectory)
+GtTaskGroup::Impl::saveTaskToFile(const GtTask* task, const QString& groupPath) const
 {
-    QString taskFile(taskGroupDirectory + QDir::separator() + task->uuid() +
-                     taskSuffix);
+    QString taskFile(groupPath + QDir::separator() + task->uuid() + taskSuffix);
 
 
     QDomDocument doc;

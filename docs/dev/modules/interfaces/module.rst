@@ -149,3 +149,44 @@ data upgrade routines. Override only the feature you provide:
 * ``upgradeRoutines()`` migrates persisted module data to newer versions.
 
 For a complete minimal project, continue with :ref:`create-basic-module`.
+
+Project State IO
+----------------
+
+Project State is the internal, persistable state of a GTlab project. Project
+State Files represent it on disk, for example as package files, tasks, or a
+Blueprint catalog. Modules can add Project State independently of packages by
+registering a loader and saver together in ``init()``:
+
+.. code-block:: cpp
+
+  #include "gt_projectstateio.h"
+
+  const bool registered = gt::registerProjectStateIO(
+      ident(), {QStringLiteral("blueprints"), loadBlueprints, saveBlueprints});
+
+Handle a false return as an initialization error. Each registration owns its
+entire project-relative directory. A module can register more than one
+directory as long as they do not overlap. Managed Project Files, such as STEP
+files, scripts, meshes, and simulation results, are independent project
+artifacts and have a separate lifecycle. Unmanaged Files have no GTlab
+registration.
+
+Use the supplied ``QDir`` for all Project State IO. GTlab considers each registered
+loader when opening a project, even if the directory does not exist. The loader
+can return an empty result or initialize a parentless root object. GTlab moves
+the object to the project thread and attaches it. Callbacks run synchronously
+and may run on an IO worker. Keep the project read-only, avoid GUI calls, and
+keep the callbacks valid for as long as GTlab may call them.
+
+Return a non-empty error to report a load failure. The project still opens and
+reports the problem in its irregularities. GTlab skips the corresponding saver
+until the project is reopened. A saver that returns false or throws stops the
+save. Files already written stay on disk. Create the target directory only
+when writing state.
+
+The project manifest records each state directory and its owning module.
+Save As saves the cloned state through the registered saver, or copies the
+saved directory when a module is unavailable or its loader failed. Backup
+restore replaces declared Project State Directories as units and preserves
+unrelated files.

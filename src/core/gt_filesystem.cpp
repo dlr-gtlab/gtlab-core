@@ -7,6 +7,7 @@
  */
 
 #include "gt_filesystem.h"
+#include "internal/gt_filesystem_p.h"
 
 #include <QDir>
 
@@ -100,14 +101,6 @@ gt::filesystem::isValidRelativeDirectory(const QString& path)
                !part.endsWith(QLatin1Char('.')) &&
                !deviceName.match(part).hasMatch();
     });
-}
-
-bool
-gt::filesystem::isLiteralFileSuffix(const QString& suffix)
-{
-    static const QRegularExpression literalSuffix(
-        QStringLiteral(R"(\A(\.[A-Za-z0-9_-]+)+\z)"));
-    return literalSuffix.match(suffix).hasMatch();
 }
 
 bool

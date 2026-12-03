@@ -106,7 +106,9 @@ protected:
      * @param project
      * @return
      */
-    static GtObjectList loadProjectData(GtProject* project);
+    // Keep the existing member signature for binary compatibility.
+    // cppcheck-suppress functionStatic
+    GtObjectList loadProjectData(GtProject* project);
 
     /**
      * @brief saveProjectData

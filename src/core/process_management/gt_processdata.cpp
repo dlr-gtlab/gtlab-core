@@ -240,14 +240,14 @@ GtTaskGroup*
 GtProcessData::createNewTaskGroup(const QString& taskGroupId,
                                   GtTaskGroup::SCOPE scope)
 {
-    auto taskGroups = m_pimpl->groupContainer(scope);
+    auto groupContainer = m_pimpl->groupContainer(scope);
 
-    if (!taskGroups)
+    if (!groupContainer)
     {
         return nullptr;
     }
 
-    auto group = taskGroups->findDirectChild<GtTaskGroup*>(taskGroupId);
+    auto group = groupContainer->findDirectChild<GtTaskGroup*>(taskGroupId);
 
     if (group)
     {
@@ -264,12 +264,12 @@ GtProcessData::createNewTaskGroup(const QString& taskGroupId,
     // project is created and we are about to switch to it.
     if (gtApp->currentProject())
     {
-        appended =
-            gtDataModel->appendChild(newGroup.get(), taskGroups).isValid();
+        appended = gtDataModel->appendChild(newGroup.get(),
+                                            groupContainer).isValid();
     }
     else
     {
-        appended = taskGroups->appendChild(newGroup.get());
+        appended = groupContainer->appendChild(newGroup.get());
     }
 
     if (!appended) return nullptr;
@@ -327,15 +327,15 @@ GtProcessData::deleteTaskGroup(const QString& taskGroupId,
         return false;
     }
 
-    GtObjectGroup* taskGroups = m_pimpl->groupContainer(scope);
+    GtObjectGroup* groupContainer = m_pimpl->groupContainer(scope);
 
-    if (!taskGroups)
+    if (!groupContainer)
     {
         gtError().medium() << QObject::tr("task group scope invalid!");
         return false;
     }
 
-    auto group = taskGroups->findDirectChild<GtTaskGroup*>(taskGroupId);
+    auto group = groupContainer->findDirectChild<GtTaskGroup*>(taskGroupId);
 
     if (!group)
     {
@@ -388,18 +388,17 @@ bool
 GtProcessData::Impl::readTaskGroups(const QString& projectPath,
                                     GtTaskGroup::SCOPE scope)
 {
-    QString scopeIdentifier = GtTaskGroup::scopeId(scope);
+    QString scopeId = GtTaskGroup::scopeId(scope);
 
-    if (scopeIdentifier.isEmpty())
+    if (scopeId.isEmpty())
     {
         gtError() << QObject::tr("Invalid task group scope");
         return false;
     }
 
-    auto taskGroups =
-        _pub.get().findDirectChild<GtObjectGroup*>(scopeIdentifier);
+    auto groupContainer = _pub.get().findDirectChild<GtObjectGroup*>(scopeId);
 
-    if (!taskGroups)
+    if (!groupContainer)
     {
         gtError() << QObject::tr("Invalid process data!") 
                   << QObject::tr("Task group container was not found!");
@@ -407,8 +406,7 @@ GtProcessData::Impl::readTaskGroups(const QString& projectPath,
     }
 
     QDir dir(projectPath + QDir::separator() +
-             gt::project::detail::tasksDirectory + QDir::separator() +
-             scopeIdentifier);
+             gt::project::detail::tasksDirectory + QDir::separator() + scopeId);
 
     if (!dir.exists())
     {
@@ -429,7 +427,7 @@ GtProcessData::Impl::readTaskGroups(const QString& projectPath,
         gtDebug().verbose() << "dir:" << directories.fileName();
         const QString& groupId = directories.fileName();
 
-        auto retval = taskGroups->findDirectChild<GtTaskGroup*>(groupId);
+        auto retval = groupContainer->findDirectChild<GtTaskGroup*>(groupId);
 
         if (retval)
         {
@@ -439,7 +437,7 @@ GtProcessData::Impl::readTaskGroups(const QString& projectPath,
         else
         {
             auto newGroup = new GtTaskGroup(groupId);
-            taskGroups->appendChild(newGroup);
+            groupContainer->appendChild(newGroup);
         }
 
     }
@@ -554,15 +552,15 @@ GtProcessData::Impl::createDefaultUserGroup()
 GtObjectGroup*
 GtProcessData::Impl::groupContainer(GtTaskGroup::SCOPE scope) const
 {
-    QString scopeIdentifier = GtTaskGroup::scopeId(scope);
+    QString scopeId = GtTaskGroup::scopeId(scope);
 
-    if (scopeIdentifier.isEmpty())
+    if (scopeId.isEmpty())
     {
         gtError().medium() << QObject::tr("Task group scope invalid!");
         return nullptr;
     }
 
-    return _pub.get().findDirectChild<GtObjectGroup*>(scopeIdentifier);
+    return _pub.get().findDirectChild<GtObjectGroup*>(scopeId);
 }
 
 GtTaskGroup*

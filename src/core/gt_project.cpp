@@ -19,7 +19,7 @@
 #include "gt_projectdependencyanalyzer.h"
 #include "gt_projectexecutionguard.h"
 #include "internal/gt_projectio.h"
-#include "internal/gt_projectiohooks_p.h"
+#include "internal/gt_projectstateio_p.h"
 #include "internal/gt_projectlayout.h"
 #include "internal/gt_moduleupgrader.h"
 
@@ -36,6 +36,7 @@
 #include "gt_externalizationmanager.h"
 #include "gt_qtutilities.h"
 #include "gt_filesystem.h"
+#include "internal/gt_filesystem_p.h"
 #include "gt_finally.h"
 
 #include "gt_logging.h"
@@ -51,10 +52,13 @@
 #include <QSet>
 #include <QTemporaryDir>
 #include <QTextStream>
+#include <QThread>
 #include <QXmlStreamReader>
 
 #include <algorithm>
 #include <cassert>
+#include <iterator>
+#include <exception>
 
 namespace
 {
@@ -185,7 +189,6 @@ struct GtProject::Impl
 {
     explicit Impl(const QString& projectPath) :
         path(projectPath),
-        projectFiles(projectPath),
         pathProp(QStringLiteral("path"), GtProject::tr("Path"),
                  GtProject::tr("Project path"), projectPath)
     {
@@ -207,7 +210,10 @@ struct GtProject::Impl
     bool internalizeOnSave{false};
 
     GtProjectSettings projectSettings;
-    GtProjectFiles projectFiles;
+    QList<gt::detail::ProjectStateDirectory> stateDirectories;
+    QSet<QString> loadedStateDirectories;
+    QSet<QString> startedStateSaves;
+    QStringList stateErrors;
 
     /// Last serialized selection (also used while the project is closed).
     QStringList declaredModuleIds;
@@ -475,8 +481,204 @@ GtProject::updateProjectMetaData(const QDir& projectPath,
     return gt::xml::writeDomDocumentToFile(filename, projectDoc, true);
 }
 
+namespace
+{
+
+constexpr auto projectStateEntries =
+    QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
+
+bool
+isLink(const QFileInfo& entry)
+{
+    return entry.isSymLink() || entry.isJunction();
+}
+
+bool
+hasDifferentCaseEntry(const QDir& dir, const QString& name)
+{
+    const auto names = dir.entryList(projectStateEntries);
+    return std::any_of(names.cbegin(), names.cend(),
+                       [&name](const auto& entry) {
+                           return entry != name &&
+                                  entry.compare(name, Qt::CaseInsensitive) == 0;
+                       });
+}
+
+bool
+safeStateDirectoryPath(const QDir& root, const QString& relativeDirectory)
+{
+    if (isLink(QFileInfo(root.absolutePath())) ||
+        !gt::filesystem::isSafeRelativeDirectory(root, relativeDirectory))
+    {
+        return false;
+    }
+
+    QDir current(root);
+    for (const auto& name : relativeDirectory.split(QLatin1Char('/')))
+    {
+        if (hasDifferentCaseEntry(current, name)) return false;
+        current.setPath(current.filePath(name));
+    }
+    return true;
+}
+
+bool
+isSafeStateTree(const QDir& source)
+{
+    if (!source.exists()) return true;
+    if (!source.isReadable()) return false;
+    QSet<QString> seen;
+    const auto entries = source.entryInfoList(projectStateEntries);
+    for (const auto& entry : entries)
+    {
+        const auto name = entry.fileName();
+        const auto key = name.toCaseFolded();
+        if (isLink(entry) || seen.contains(key) ||
+            !gt::filesystem::isValidRelativeDirectory(name))
+        {
+            return false;
+        }
+        seen.insert(key);
+
+        if (entry.isDir())
+        {
+            if (!isSafeStateTree(QDir(entry.filePath()))) return false;
+        }
+        else if (!entry.isFile() || !entry.isReadable())
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool
+copyStateTree(const QDir& source, const QDir& target)
+{
+    if (!target.mkpath(QStringLiteral("."))) return false;
+    const auto entries = source.entryInfoList(projectStateEntries);
+    for (const auto& entry : entries)
+    {
+        const auto path = target.filePath(entry.fileName());
+        if (isLink(entry)) return false;
+        if (entry.isDir())
+        {
+            if (!copyStateTree(QDir(entry.filePath()), QDir(path)))
+                return false;
+        }
+        else if (!entry.isFile() || !QFile::copy(entry.filePath(), path))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool
+isWithinStateDirectory(const QString& file,
+                       const QList<gt::detail::ProjectStateDirectory>& dirs)
+{
+    for (const auto& dir : dirs)
+    {
+        const auto& path = dir.relativeDirectory;
+        if (file.compare(path, Qt::CaseInsensitive) == 0 ||
+            file.startsWith(path + QLatin1Char('/'), Qt::CaseInsensitive))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool
+hasOpaqueState(const QDir& root, const gt::detail::ProjectStateDirectory& dir)
+{
+    const auto& path = dir.relativeDirectory;
+    return !dir.valid && gt::detail::isProjectStateDirectoryPath(path) &&
+           (!safeStateDirectoryPath(root, path) ||
+            QFileInfo::exists(root.filePath(path)));
+}
+
+bool
+hasConflictingStateDirectories(
+    const QList<gt::detail::ProjectStateDirectory>& dirs)
+{
+    for (auto current = dirs.cbegin(); current != dirs.cend(); ++current)
+    {
+        if (current->relativeDirectory.isEmpty()) continue;
+        for (auto other = std::next(current); other != dirs.cend(); ++other)
+        {
+            if ((current->valid || other->valid) &&
+                !other->relativeDirectory.isEmpty() &&
+                gt::detail::projectStateDirectoriesOverlap(
+                    current->relativeDirectory, other->relativeDirectory))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool
+isSafeProjectFile(const QDir& root, const QString& path)
+{
+    const QFileInfo file(root.filePath(path));
+    const auto separator = path.lastIndexOf(QLatin1Char('/'));
+    return !isLink(file) && (!file.exists() || file.isFile()) &&
+           (separator < 0 || gt::filesystem::isSafeRelativeDirectory(
+                                 root, path.left(separator)));
+}
+
+bool
+isCoreProjectFile(const QString& path)
+{
+    using namespace gt::project::detail;
+    if (path.startsWith(QLatin1String(tasksDirectory) + QLatin1Char('/')))
+    {
+        return path.endsWith(QLatin1String(taskSuffix));
+    }
+    return !path.contains(QLatin1Char('/')) &&
+           (path == GtProject::mainFilename() ||
+            path.endsWith(QLatin1Char('.') + GtProject::moduleExtension()));
+}
+
+bool
+isReplaceableProjectFile(const QString& path)
+{
+    return isCoreProjectFile(path) ||
+           path.endsWith(QLatin1String(".gtobj.xml")) ||
+           path == QLatin1String("project.ini") ||
+           (path.startsWith(QLatin1String("post/")) &&
+            path.endsWith(QLatin1String(".post")));
+}
+
+} // namespace
+
+bool
+gt::detail::isSafeProjectStateTree(const QDir& root,
+                                   const QString& relativeDirectory)
+{
+    return safeStateDirectoryPath(root, relativeDirectory) &&
+           isSafeStateTree(QDir(root.filePath(relativeDirectory)));
+}
+
+bool
+gt::detail::copyProjectStateTree(const QDir& source, const QDir& target,
+                                 const QString& relativeDirectory)
+{
+    if (!isSafeProjectStateTree(source, relativeDirectory) ||
+        !safeStateDirectoryPath(target, relativeDirectory))
+    {
+        return false;
+    }
+    const QDir from(source.filePath(relativeDirectory));
+    const QDir to(target.filePath(relativeDirectory));
+    return !from.exists() || (!to.exists() && copyStateTree(from, to));
+}
+
 void
-GtProject::createBackup(QString const& message) const
+GtProject::createBackup(const QString& message) const
 {
     if (!isValid())
     {
@@ -487,39 +689,98 @@ GtProject::createBackup(QString const& message) const
 
     assert(pdir.exists());
 
-    QString timeStamp = QDateTime::currentDateTime().toString(
-                "yyyyMMddhhmmss");
+    QString timeStamp = QDateTime::currentDateTime().toString("yyyyMMddhhmmss");
 
-    QDir bdir(gt::project::backupDirPath(*this) + QDir::separator() + timeStamp);
-
-    if (bdir.exists())
+    const auto backupPath =
+        QLatin1String(gt::project::detail::backupDirectory) + QLatin1Char('/') +
+        timeStamp;
+    const QDir bdir(pdir.filePath(backupPath));
+    if (bdir.exists() || !safeStateDirectoryPath(pdir, backupPath))
     {
-        gtError() << "backup folder already exists!";
+        gtError() << tr("Cannot use backup directory '%1'.").arg(bdir.path());
         return;
     }
 
-    if (!bdir.mkpath("."))
+    if (!QFileInfo::exists(pdir.filePath(mainFilename())) ||
+        !isSafeProjectFile(pdir, mainFilename()))
     {
-        gtError() << "could not create backup path!";
+        gtError() << tr("Cannot back up the project manifest.");
+        return;
+    }
+    const auto manifest = readProjectData(pdir);
+    if (manifest.isNull())
+    {
+        gtError() << tr("Cannot read the project manifest for backup.");
         return;
     }
 
-    // backup all project files,
-    // do not force overwrite and don't include backup directories
-    if (gt::project::copyProjectData(pdir, bdir, 0) !=
-        gt::filesystem::CopyStatus::Success)
+    // Use whole trees for project state, including hidden files and empty
+    // directories. The remaining files follow the existing backup policy.
+    const auto stateDirectories =
+        gt::detail::readProjectStateDirectories(manifest.documentElement());
+    if (hasConflictingStateDirectories(stateDirectories))
     {
-        gtError() << "Error while copying project files";
+        gtError() << tr(
+            "Cannot back up conflicting project state directories.");
+        return;
+    }
+    for (const auto& dir : stateDirectories)
+    {
+        if (hasOpaqueState(pdir, dir))
+        {
+            gtError()
+                << tr("Cannot back up unknown project state directory '%1'.")
+                       .arg(dir.relativeDirectory);
+            return;
+        }
+    }
+    const auto files = gt::filesystem::directoryEntriesWithoutLinks(
+        pdir, true, backupContentsFilter(false, true));
+    if (!bdir.mkpath(QStringLiteral(".")))
+    {
+        gtError()
+            << tr("Could not create backup directory '%1'.").arg(bdir.path());
+        return;
+    }
+    auto cleanup = gt::finally([&] {
+        if (!QDir(bdir).removeRecursively())
+            gtError() << tr("Could not remove incomplete backup '%1'.")
+                             .arg(bdir.path());
+    });
+
+    QList<gt::detail::ProjectStateDirectory> copiedDirectories;
+    for (const auto& dir : stateDirectories)
+    {
+        if (!dir.valid) continue;
+        if (!gt::detail::copyProjectStateTree(pdir, bdir,
+                                              dir.relativeDirectory))
+        {
+            gtError() << tr("Could not back up project state directory '%1'.")
+                             .arg(dir.relativeDirectory);
+            return;
+        }
+        copiedDirectories.append(dir);
     }
 
-    // backup project file
-    QFile file(pdir.absoluteFilePath(mainFilename()));
-    file.copy(bdir.absoluteFilePath(mainFilename()));
+    for (const auto& file : files)
+    {
+        if (isWithinStateDirectory(file, copiedDirectories)) continue;
+        const QFileInfo target(bdir.filePath(file));
+        if (!isSafeProjectFile(pdir, file) ||
+            !bdir.mkpath(target.absolutePath()) ||
+            !QFile::copy(pdir.filePath(file), target.filePath()))
+        {
+            gtError() << tr("Could not back up project file '%1'.").arg(file);
+            return;
+        }
+    }
+
+    cleanup.clear();
 
     if (!message.isEmpty())
     {
-        QFile messageFile(bdir.absoluteFilePath(
-                              gt::project::backUpMessageFileName()));
+        QFile messageFile(
+            bdir.absoluteFilePath(gt::project::backUpMessageFileName()));
 
         if (!messageFile.open(QIODevice::WriteOnly | QIODevice::Text))
         {
@@ -539,82 +800,92 @@ GtProject::createBackup(QString const& message) const
 namespace
 {
 
-// Move a file identified by its relative path from `srcDir` to `targetDir`,
-// creating missing intermediate directories as needed.
+// Keep directory moves on the same filesystem as the project.
 bool
-moveRelativeFile(const QDir& srcDir, const QDir& targetDir, const QString& rel)
+moveRelativePath(const QDir& source, const QDir& target, const QString& path)
 {
-    const QString src = srcDir.filePath(rel);
-    const QString dst = targetDir.filePath(rel);
-    if (!QDir().mkpath(QFileInfo(dst).dir().absolutePath())) return false;
-    return QFile::rename(src, dst);
+    const QFileInfo original(source.filePath(path));
+    const QFileInfo destination(target.filePath(path));
+    if (!target.mkpath(destination.absolutePath())) return false;
+    return original.isDir()
+               ? QDir(target).rename(original.filePath(),
+                                     destination.filePath())
+               : QFile::rename(original.filePath(), destination.filePath());
 }
 
 /**
- * Stashes existing project files in a same-filesystem temporary folder before
- * copying a backup into place, so the project directory can be restored if
- * copying fails or if the restored project.gtlab manifest fails validation.
+ * Stashes the previous state before copying a backup, so a failed copy or
+ * invalid restored manifest can be rolled back.
  */
 struct BackupRestoreTransaction
 {
     QDir projectDir;
     QTemporaryDir stashDir;
-    QStringList stashedFiles;
+    QStringList stashedPaths;
     QStringList copiedFiles;
+    QStringList copiedStateDirectories;
+    QStringList createdParents;
 
     explicit BackupRestoreTransaction(const QDir& dir) :
         projectDir(dir),
-        // Keep the stash inside the project folder so QFile::rename stays on
-        // the same filesystem and avoids cross-device move failures.
         stashDir(dir.filePath(QStringLiteral(".restore-XXXXXX")))
     { }
 
-    bool isValid() const
+    bool stash(const QString& path)
     {
-        return stashDir.isValid();
+        if (!QFileInfo::exists(projectDir.filePath(path))) return true;
+        if (!moveRelativePath(projectDir, QDir(stashDir.path()), path))
+        {
+            gtError() << GtProject::tr("Could not stash '%1'.").arg(path);
+            return false;
+        }
+        stashedPaths.append(path);
+        return true;
     }
 
-    bool stashExistingFiles(const QStringList& relativePaths)
+    bool prepareParent(const QString& path)
     {
-        const QDir tempDir(stashDir.path());
-        for (const auto& file : relativePaths)
+        const auto parts = path.split(QLatin1Char('/'));
+        QString name;
+        for (int i = 0; i + 1 < parts.size(); ++i)
         {
-            const QFileInfo original(projectDir.filePath(file));
-            if (!original.isFile() && !original.isSymLink()) continue;
-            if (!moveRelativeFile(projectDir, tempDir, file))
-            {
-                gtError() << GtProject::tr(
-                                 "Could not stash original file '%1'.")
-                                 .arg(file);
-                return false;
-            }
-            stashedFiles.append(file);
+            if (!name.isEmpty()) name += QLatin1Char('/');
+            name += parts.at(i);
+            if (projectDir.exists(name)) continue;
+            if (!projectDir.mkdir(name)) return false;
+            createdParents.prepend(name);
         }
         return true;
     }
 
-    bool copyFromBackup(const QDir& backupDir, const QStringList& backupFiles)
+    bool copyFile(const QDir& backupDir, const QString& path)
     {
-        for (const auto& file : backupFiles)
+        const auto target = projectDir.filePath(path);
+        if (!isSafeProjectFile(projectDir, path) || QFileInfo::exists(target) ||
+            !isSafeProjectFile(backupDir, path) || !prepareParent(path))
         {
-            const QFileInfo target(projectDir.filePath(file));
-            if (!QDir().mkpath(target.absolutePath()) || target.exists() ||
-                target.isSymLink())
-            {
-                gtError() << GtProject::tr(
-                                 "Could not prepare restore for file '%1'.")
-                                 .arg(file);
-                return false;
-            }
-            copiedFiles.append(file);
-            if (!QFile::copy(backupDir.filePath(file), target.filePath()))
-            {
-                gtError()
-                    << GtProject::tr("Could not restore file '%1'.").arg(file);
-                return false;
-            }
+            gtError() << GtProject::tr(
+                             "Could not prepare restore for file '%1'.")
+                             .arg(path);
+            return false;
         }
-        return true;
+        copiedFiles.append(path);
+        if (QFile::copy(backupDir.filePath(path), target)) return true;
+        gtError() << GtProject::tr("Could not restore file '%1'.").arg(path);
+        return false;
+    }
+
+    bool copyStateDirectory(const QDir& backupDir, const QString& path)
+    {
+        if (!backupDir.exists(path)) return true;
+        if (!safeStateDirectoryPath(projectDir, path) ||
+            projectDir.exists(path) || !prepareParent(path))
+        {
+            return false;
+        }
+        // Keep track even if the copy fails after creating the destination.
+        copiedStateDirectories.append(path);
+        return gt::detail::copyProjectStateTree(backupDir, projectDir, path);
     }
 
     void rollback()
@@ -623,7 +894,7 @@ struct BackupRestoreTransaction
         for (const auto& file : copiedFiles)
         {
             const QFileInfo target(projectDir.filePath(file));
-            if ((target.exists() || target.isSymLink()) &&
+            if ((target.exists() || isLink(target)) &&
                 !QFile::remove(target.filePath()))
             {
                 gtError() << GtProject::tr(
@@ -632,22 +903,34 @@ struct BackupRestoreTransaction
                 rollbackOk = false;
             }
         }
-
-        const QDir tempDir(stashDir.path());
-        for (const auto& file : stashedFiles)
+        for (const auto& directory : copiedStateDirectories)
         {
-            if (!moveRelativeFile(tempDir, projectDir, file))
+            const QDir target(projectDir.filePath(directory));
+            if (target.exists() && !QDir(target).removeRecursively())
             {
                 gtError() << GtProject::tr(
-                                 "Could not recover original file '%1'.")
-                                 .arg(file);
+                                 "Could not remove restored directory '%1'.")
+                                 .arg(directory);
+                rollbackOk = false;
+            }
+        }
+        for (const auto& parent : createdParents)
+        {
+            if (!projectDir.rmdir(parent)) rollbackOk = false;
+        }
+
+        const QDir tempDir(stashDir.path());
+        for (const auto& path : stashedPaths)
+        {
+            if (!moveRelativePath(tempDir, projectDir, path))
+            {
+                gtError() << GtProject::tr("Could not recover '%1'.").arg(path);
                 rollbackOk = false;
             }
         }
 
         if (!rollbackOk)
         {
-            // Keep the stash directory so the user can recover files manually.
             stashDir.setAutoRemove(false);
             gtError() << GtProject::tr(
                              "Backup rollback incomplete. Recovery folder: %1")
@@ -668,8 +951,16 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
     const QDir projectDir(path());
     assert(projectDir.exists());
 
-    const QDir backupDir(
-        QDir(gt::project::backupDirPath(*this)).filePath(timeStamp));
+    const auto backupPath =
+        QLatin1String(gt::project::detail::backupDirectory) + QLatin1Char('/') +
+        timeStamp;
+    if (timeStamp.contains(QLatin1Char('/')) ||
+        !safeStateDirectoryPath(projectDir, backupPath))
+    {
+        gtError() << tr("Invalid backup directory '%1'.").arg(timeStamp);
+        return S::ErrorCopyFailed;
+    }
+    const QDir backupDir(projectDir.filePath(backupPath));
     if (!backupDir.exists())
     {
         gtError().nospace().noquote()
@@ -677,29 +968,137 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
         return S::ErrorNoBackupFound;
     }
 
-    // Restoring a backup can change the project's declared module packages.
-    // We reload project.gtlab after copying so this closed GtProject reflects
-    // the restored package set on reopen; if copying or manifest validation
-    // fails, we roll back the directory and restore the previous metadata.
-    const auto backupFiles = gt::filesystem::directoryEntries(
-        backupDir, true, backupContentsFilter(false, false));
-    // The current saved declaration authorizes removal of additional files.
-    // The backup's declarations are restored with its project.gtlab.
-    GtProjectFiles currentFiles(path());
-    currentFiles.read(readProjectData(projectDir).documentElement());
-    auto filesToStash = currentFiles.managedFiles(projectDir);
-    // Also stash any existing auxiliary files that the backup will overwrite.
-    filesToStash.append(backupFiles);
-    filesToStash.removeDuplicates();
-
-    BackupRestoreTransaction tx(projectDir);
-    if (!tx.isValid())
+    if (!isSafeProjectFile(projectDir, mainFilename()) ||
+        !isSafeProjectFile(backupDir, mainFilename()))
     {
-        gtError() << "Failed to create temporary directory";
+        gtError() << tr(
+            "Cannot safely access a project manifest during restore.");
+        return S::ErrorCopyFailed;
+    }
+    const auto saved = readProjectData(projectDir).documentElement();
+    const auto restored = readProjectData(backupDir).documentElement();
+    if (saved.isNull() || restored.isNull())
+    {
+        gtError() << tr("Cannot read a project manifest during restore.");
         return S::ErrorCopyFailed;
     }
 
-    // Declared after `tx` so rollback runs while `tx.stashDir` is still alive.
+    const auto currentDirs = gt::detail::readProjectStateDirectories(saved);
+    const auto backupDirs = gt::detail::readProjectStateDirectories(restored);
+    if (hasConflictingStateDirectories(currentDirs) ||
+        hasConflictingStateDirectories(backupDirs))
+    {
+        gtError() << tr(
+            "Cannot restore conflicting project state directories.");
+        return S::ErrorCopyFailed;
+    }
+    QStringList directoriesToStash;
+    QStringList directoriesToCopy;
+    auto unsafeState = [this](const QString& path) {
+        gtError() << tr("Cannot safely restore project state directory '%1'.")
+                         .arg(path);
+        return S::ErrorCopyFailed;
+    };
+
+    for (const auto& current : currentDirs)
+    {
+        if (!current.valid) continue;
+        const auto& path = current.relativeDirectory;
+        if (!gt::detail::isSafeProjectStateTree(projectDir, path))
+            return unsafeState(path);
+
+        for (const auto& backup : backupDirs)
+        {
+            if (backup.relativeDirectory.isEmpty() ||
+                !gt::detail::projectStateDirectoriesOverlap(
+                    path, backup.relativeDirectory))
+                continue;
+
+            // Changing the owner or directory scope cannot authorize replacing
+            // the current state. Legacy declarations have no owner.
+            if (!backup.valid || path != backup.relativeDirectory ||
+                (!current.moduleId.isEmpty() && !backup.moduleId.isEmpty() &&
+                 current.moduleId != backup.moduleId))
+            {
+                return unsafeState(path);
+            }
+        }
+        directoriesToStash.append(path);
+    }
+
+    for (const auto& backup : backupDirs)
+    {
+        const auto& path = backup.relativeDirectory;
+        if (!backup.valid)
+        {
+            // Leave unknown state untouched. Fail rather than silently omit
+            // data that the backup actually contains.
+            if (hasOpaqueState(backupDir, backup)) return unsafeState(path);
+            continue;
+        }
+        if (!gt::detail::isSafeProjectStateTree(backupDir, path) ||
+            !safeStateDirectoryPath(projectDir, path))
+        {
+            return unsafeState(path);
+        }
+
+        for (const auto& current : currentDirs)
+        {
+            if (!current.valid && !current.relativeDirectory.isEmpty() &&
+                gt::detail::projectStateDirectoriesOverlap(
+                    path, current.relativeDirectory))
+            {
+                return unsafeState(path);
+            }
+        }
+
+        if (projectDir.exists(path) && !directoriesToStash.contains(path))
+            return unsafeState(path);
+        if (backupDir.exists(path)) directoriesToCopy.append(path);
+    }
+
+    auto stateDirs = currentDirs + backupDirs;
+    stateDirs.erase(
+        std::remove_if(stateDirs.begin(), stateDirs.end(),
+                       [](const auto& dir) {
+                           return !gt::detail::isProjectStateDirectoryPath(
+                               dir.relativeDirectory);
+                       }),
+        stateDirs.end());
+    const auto coreFiles = gt::filesystem::directoryEntriesWithoutLinks(
+        projectDir, true, backupContentsFilter(false, false));
+    QStringList filesToStash;
+    for (const auto& file : coreFiles)
+    {
+        if (isCoreProjectFile(file) && !isWithinStateDirectory(file, stateDirs))
+            filesToStash.append(file);
+    }
+
+    const auto backupFiles = gt::filesystem::directoryEntriesWithoutLinks(
+        backupDir, true, backupContentsFilter(false, false));
+    QStringList filesToCopy;
+    for (const auto& file : backupFiles)
+    {
+        if (isWithinStateDirectory(file, stateDirs)) continue;
+        const QFileInfo target(projectDir.filePath(file));
+        // Preserve unrelated files that are already present.
+        if (target.exists() || isLink(target))
+        {
+            if (!isReplaceableProjectFile(file)) continue;
+            if (!isSafeProjectFile(projectDir, file)) return S::ErrorCopyFailed;
+            if (!filesToStash.contains(file)) filesToStash.append(file);
+        }
+        filesToCopy.append(file);
+    }
+
+    BackupRestoreTransaction tx(projectDir);
+    if (!tx.stashDir.isValid())
+    {
+        gtError() << tr("Failed to create a backup restore directory.");
+        return S::ErrorCopyFailed;
+    }
+
+    // Roll back before destroying the stash directory.
     auto rollback = gt::finally([&] {
         tx.rollback();
         pimpl->valid = loadMetaData();
@@ -708,8 +1107,23 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
             gtError() << tr("Could not reload original project metadata.");
     });
 
-    if (!tx.stashExistingFiles(filesToStash)) return S::ErrorCopyFailed;
-    if (!tx.copyFromBackup(backupDir, backupFiles)) return S::ErrorCopyFailed;
+    for (const auto& path : filesToStash)
+    {
+        if (!isSafeProjectFile(projectDir, path) || !tx.stash(path))
+            return S::ErrorCopyFailed;
+    }
+    for (const auto& path : directoriesToStash)
+    {
+        if (!tx.stash(path)) return S::ErrorCopyFailed;
+    }
+    for (const auto& path : filesToCopy)
+    {
+        if (!tx.copyFile(backupDir, path)) return S::ErrorCopyFailed;
+    }
+    for (const auto& path : directoriesToCopy)
+    {
+        if (!tx.copyStateDirectory(backupDir, path)) return unsafeState(path);
+    }
 
     // Refresh cached manifest metadata (declared module packages and available
     // upgrades) from the restored project.gtlab before the project is reopened.
@@ -752,7 +1166,6 @@ GtProject::loadMetaData()
 
     // module meta data
     readModuleMetaData(root);
-    pimpl->projectFiles.read(root);
 
     pimpl->classModuleIds = gt::xml::readClassModuleMap(root);
     gt::insertMissingInto(pimpl->classModuleIds, taskClassModuleIds(path()));
@@ -891,8 +1304,13 @@ GtProject::readProjectObjects()
     const auto moduleData = readModuleData();
     auto objects = moduleData;
     objects.append(readProcessData());
-    objects.append(readHookData());
+    auto state = readProjectState();
     objects.append(readLabelData(moduleData));
+    for (auto& object : state)
+    {
+        objects.append(object.get());
+        object.release();
+    }
     return objects;
 }
 
@@ -907,16 +1325,112 @@ GtProject::readProcessData()
     return data;
 }
 
-GtObjectList
-GtProject::readHookData()
+namespace
 {
-    GtObjectList objects;
-    for (const auto& hook : gt::detail::projectLoadHooks())
+
+/** Returns whether a registration can use the directory in this project. */
+bool
+canUseStateDirectory(const gt::detail::ProjectStateRegistration& entry,
+                     const QList<gt::detail::ProjectStateDirectory>& dirs,
+                     const QDir& root, bool alreadyWriting = false)
+{
+    const auto& path = entry.io.relativeDirectory;
+    if (!gt::detail::isSafeProjectStateTree(root, path)) return false;
+
+    bool declared = false;
+    for (const auto& dir : dirs)
     {
-        auto object = hook(*this);
-        if (object) objects.append(object.release());
+        if (dir.relativeDirectory.isEmpty() ||
+            !gt::detail::projectStateDirectoriesOverlap(dir.relativeDirectory,
+                                                        path))
+            continue;
+
+        if (declared || !dir.valid || dir.relativeDirectory != path ||
+            (!dir.moduleId.isEmpty() && dir.moduleId != entry.moduleId))
+            return false;
+        declared = true;
     }
+
+    const QDir target(root.filePath(path));
+    return declared || alreadyWriting || !target.exists() ||
+           target.isEmpty(QDir::AllEntries | QDir::Hidden | QDir::System |
+                          QDir::NoDotAndDotDot);
+}
+
+} // namespace
+
+std::vector<std::unique_ptr<GtObject>>
+GtProject::readProjectState()
+{
+    pimpl->loadedStateDirectories.clear();
+    pimpl->startedStateSaves.clear();
+    pimpl->stateErrors.clear();
+    pimpl->stateDirectories = gt::detail::readProjectStateDirectories(
+        readProjectData(path()).documentElement());
+
+    std::vector<std::unique_ptr<GtObject>> objects;
+    const QDir root(path());
+    for (const auto& entry : gt::detail::projectStateRegistrations())
+    {
+        const auto& relative = entry.io.relativeDirectory;
+        gt::ProjectStateLoadResult result;
+        if (!canUseStateDirectory(entry, pimpl->stateDirectories, root))
+        {
+            result.error =
+                tr("Directory is unsafe, conflicts with a project "
+                   "state declaration, or contains undeclared files.");
+        }
+        else
+        {
+            try
+            {
+                result = entry.io.load(*this, QDir(root.filePath(relative)));
+            }
+            catch (const std::exception& error)
+            {
+                result.error = tr("Loader threw an exception: %1")
+                                   .arg(QString::fromUtf8(error.what()));
+            }
+            catch (...)
+            {
+                result.error = tr("Loader threw an unknown exception.");
+            }
+
+            if (result.object &&
+                result.object->thread() != QThread::currentThread())
+            {
+                result.object.release()->deleteLater();
+                if (result.error.isEmpty())
+                    result.error =
+                        tr("Loader returned an object from another thread.");
+            }
+            if (result.object && result.object->parent() &&
+                result.error.isEmpty())
+                result.error = tr("Loader returned an object with a parent.");
+        }
+
+        if (!result.error.isEmpty())
+        {
+            const auto message =
+                tr("Could not load project state for '%1' (%2): %3")
+                    .arg(entry.moduleId, relative, result.error);
+            pimpl->stateErrors.append(message);
+            gtWarning().noquote() << message;
+        }
+        else
+        {
+            pimpl->loadedStateDirectories.insert(relative);
+            if (result.object) objects.push_back(std::move(result.object));
+        }
+    }
+
     return objects;
+}
+
+QStringList
+GtProject::projectStateErrors() const
+{
+    return pimpl->stateErrors;
 }
 
 GtObject*
@@ -1285,6 +1799,134 @@ GtProject::saveModuleData()
 }
 
 bool
+GtProject::saveProjectState(const GtProject& source, bool duplicate,
+                            QDomElement& rootElement, QDomDocument& doc)
+{
+    const QDir target(path());
+    const QDir original(source.path());
+    auto directories = source.pimpl->stateDirectories;
+    if (duplicate && !source.isOpen())
+    {
+        const auto manifest = readProjectData(original);
+        if (manifest.isNull())
+        {
+            gtError() << tr(
+                "Cannot read the source project state declarations.");
+            return false;
+        }
+        directories =
+            gt::detail::readProjectStateDirectories(manifest.documentElement());
+    }
+
+    if (duplicate)
+    {
+        QStringList paths;
+        for (const auto& dir : directories)
+        {
+            const auto collision = std::any_of(
+                paths.cbegin(), paths.cend(), [&dir](const auto& path) {
+                    return gt::detail::projectStateDirectoriesOverlap(
+                        path, dir.relativeDirectory);
+                });
+            if (!dir.valid || collision)
+            {
+                gtError().noquote()
+                    << tr("Cannot copy an unknown or conflicting project state "
+                          "declaration for '%1' (%2).")
+                           .arg(dir.moduleId, dir.relativeDirectory);
+                return false;
+            }
+            paths.append(dir.relativeDirectory);
+        }
+    }
+
+    QSet<QString> saved;
+    for (const auto& entry : gt::detail::projectStateRegistrations())
+    {
+        const auto& relative = entry.io.relativeDirectory;
+        if (!source.pimpl->loadedStateDirectories.contains(relative)) continue;
+
+        QString error;
+        if (!canUseStateDirectory(
+                entry, directories, original,
+                source.pimpl->startedStateSaves.contains(relative)) ||
+            (duplicate && !canUseStateDirectory(entry, {}, target)))
+        {
+            error = tr("Project state directory is unsafe or conflicts with "
+                       "existing data.");
+        }
+        else
+        {
+            // Permit a retry if this saver created files before failing.
+            pimpl->startedStateSaves.insert(relative);
+            try
+            {
+                if (!entry.io.save(*this, QDir(target.filePath(relative))))
+                    error = tr("Saver reported a failure.");
+            }
+            catch (const std::exception& exception)
+            {
+                error = tr("Saver threw an exception: %1")
+                            .arg(QString::fromUtf8(exception.what()));
+            }
+            catch (...)
+            {
+                error = tr("Saver threw an unknown exception.");
+            }
+
+            if (error.isEmpty() &&
+                !gt::detail::isSafeProjectStateTree(target, relative))
+                error = tr("Saver produced an unsafe project state directory.");
+        }
+
+        if (!error.isEmpty())
+        {
+            gtError().noquote()
+                << tr("Could not save project state for '%1' (%2): %3")
+                       .arg(entry.moduleId, relative, error);
+            return false;
+        }
+
+        saved.insert(relative);
+        auto declaration =
+            std::find_if(directories.begin(), directories.end(),
+                         [&relative](const auto& dir) {
+                             return dir.relativeDirectory == relative;
+                         });
+        if (declaration == directories.end())
+            directories.append({entry.moduleId, relative, true, {}, {}});
+        else
+            declaration->moduleId = entry.moduleId;
+    }
+
+    if (duplicate)
+    {
+        for (const auto& dir : directories)
+        {
+            if (saved.contains(dir.relativeDirectory)) continue;
+
+            if (!dir.valid || !gt::detail::copyProjectStateTree(
+                                  original, target, dir.relativeDirectory))
+            {
+                gtError().noquote()
+                    << tr("Could not copy project state for '%1' (%2).")
+                           .arg(dir.moduleId, dir.relativeDirectory);
+                return false;
+            }
+        }
+    }
+
+    gt::detail::writeProjectStateDirectories(rootElement, doc, directories);
+    return true;
+}
+
+bool
+GtProject::saveProjectOverallData()
+{
+    return saveProjectOverallData(nullptr);
+}
+
+bool
 GtProject::saveProjectOverallData(const GtProject* duplicateSource)
 {
     if (!isOpen())
@@ -1293,23 +1935,6 @@ GtProject::saveProjectOverallData(const GtProject* duplicateSource)
     }
 
     gtDebug().noquote() << tr("Saving project '%1'...").arg(objectName());
-
-    const auto hooks = gt::detail::projectSaveHooks();
-    if (!std::all_of(hooks.cbegin(), hooks.cend(), [this](const auto& hook) {
-            if (hook(*this)) return true;
-            gtError() << tr("Could not save module data for project '%1'.")
-                             .arg(objectName());
-            return false;
-        }))
-        return false;
-
-    if (duplicateSource &&
-        !pimpl->projectFiles.copyUnclaimedData(duplicateSource->files()))
-    {
-        gtError() << tr("Could not copy module data to project '%1'.")
-                         .arg(objectName());
-        return false;
-    }
 
     updateClassModuleIds();
 
@@ -1341,7 +1966,10 @@ GtProject::saveProjectOverallData(const GtProject* duplicateSource)
     rootElement.appendChild(commentElement);
 
     saveModuleMetaData(rootElement, document);
-    pimpl->projectFiles.write(rootElement, document);
+    const auto& source = duplicateSource ? *duplicateSource : *this;
+    if (!saveProjectState(source, duplicateSource != nullptr, rootElement,
+                          document))
+        return false;
 
     gt::xml::writeClassModuleMap(rootElement, document, pimpl->classModuleIds);
 
@@ -1361,6 +1989,8 @@ GtProject::saveProjectOverallData(const GtProject* duplicateSource)
     // Keep the closed-project selection at the last successful save, even
     // when subsequent edits are discarded on close.
     readModuleMetaData(rootElement);
+    pimpl->stateDirectories =
+        gt::detail::readProjectStateDirectories(rootElement);
     return true;
 }
 
@@ -1718,7 +2348,10 @@ GtProject::markClosed()
 {
     pimpl->isOpen = false;
     pimpl->unresolvedModuleIds.clear();
-    pimpl->projectFiles.read(readProjectData(path()).documentElement());
+    pimpl->loadedStateDirectories.clear();
+    pimpl->startedStateSaves.clear();
+    pimpl->stateErrors.clear();
+    pimpl->stateDirectories.clear();
 }
 
 QMap<QString, QString>&
@@ -1731,18 +2364,6 @@ const QString&
 GtProject::path() const
 {
     return pimpl->path;
-}
-
-GtProjectFiles&
-GtProject::files()
-{
-    return pimpl->projectFiles;
-}
-
-const GtProjectFiles&
-GtProject::files() const
-{
-    return pimpl->projectFiles;
 }
 
 QString
