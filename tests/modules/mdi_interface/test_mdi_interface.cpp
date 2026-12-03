@@ -22,7 +22,6 @@
 
 #include <QLabel>
 #include <QPointer>
-#include <QPushButton>
 #include <QVBoxLayout>
 
 namespace
@@ -53,11 +52,6 @@ public:
 
         processDockTargetLabel = new QLabel(tr("No action selected"), this);
         layout->addWidget(processDockTargetLabel);
-
-        auto* activateButton = new QPushButton(tr("Activate page"), this);
-        layout->addWidget(activateButton);
-        connect(activateButton, &QPushButton::clicked, this,
-                &GtProcessDockPage::activationRequested);
     }
 
     QString pageId() const override
