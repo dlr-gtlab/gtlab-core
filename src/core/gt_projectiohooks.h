@@ -35,8 +35,8 @@ using ProjectSaveHook = std::function<bool(GtProject&)>;
  * The returned object is attached to the project. Return an empty pointer
  * when there is no data to attach.
  */
-GT_CORE_EXPORT bool registerProjectLoadHook(
-    ProjectLoadHook hook, QObject* lifetimeOwner = nullptr);
+GT_CORE_EXPORT bool registerProjectLoadHook(ProjectLoadHook hook,
+                                            QObject* lifetimeOwner = nullptr);
 
 /** Registers one project save hook, typically during module initialization.
  * The registry owns the hook callable. `lifetimeOwner` only controls the
@@ -51,8 +51,8 @@ GT_CORE_EXPORT bool registerProjectLoadHook(
  * A non-null `lifetimeOwner` and any objects captured by the hook must
  * outlive project I/O that may already be running.
  */
-GT_CORE_EXPORT bool registerProjectSaveHook(
-    ProjectSaveHook hook, QObject* lifetimeOwner = nullptr);
+GT_CORE_EXPORT bool registerProjectSaveHook(ProjectSaveHook hook,
+                                            QObject* lifetimeOwner = nullptr);
 
 } // namespace gt
 

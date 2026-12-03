@@ -48,11 +48,13 @@ registerHook(Hook hook, QObject* lifetimeOwner, HookList<Hook> list)
 
     const QMutexLocker lock{&active->mutex};
     auto& entries = active->*list;
-    const auto duplicate = lifetimeOwner && std::any_of(
-        entries.cbegin(), entries.cend(), [lifetimeOwner](const auto& entry) {
-            return entry.hasLifetimeOwner &&
-                   entry.lifetimeOwner == lifetimeOwner;
-        });
+    const auto duplicate =
+        lifetimeOwner &&
+        std::any_of(entries.cbegin(), entries.cend(),
+                    [lifetimeOwner](const auto& entry) {
+                        return entry.hasLifetimeOwner &&
+                               entry.lifetimeOwner == lifetimeOwner;
+                    });
     if (duplicate) return false;
 
     entries.append(Registration<Hook>{QPointer<QObject>{lifetimeOwner},
@@ -65,12 +67,13 @@ registerHook(Hook hook, QObject* lifetimeOwner, HookList<Hook> list)
             if (!active) return;
             const QMutexLocker lock{&active->mutex};
             auto& entries = active->*list;
-            entries.erase(std::remove_if(entries.begin(), entries.end(),
-                                         [](const auto& entry) {
-                                             return entry.hasLifetimeOwner &&
-                                                    entry.lifetimeOwner.isNull();
-                                         }),
-                          entries.end());
+            entries.erase(
+                std::remove_if(entries.begin(), entries.end(),
+                               [](const auto& entry) {
+                                   return entry.hasLifetimeOwner &&
+                                          entry.lifetimeOwner.isNull();
+                               }),
+                entries.end());
         });
     }
     return true;

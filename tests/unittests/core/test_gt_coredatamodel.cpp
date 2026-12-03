@@ -430,15 +430,16 @@ TEST_F(ProjectLifecycleTest, persistsAndRestoresModuleDataWithoutPackage)
 
     bool failSave = false;
     auto lifetimeOwner = std::make_unique<QObject>();
-    ASSERT_TRUE(
-        gt::registerProjectLoadHook([&](const GtProject& source) {
+    ASSERT_TRUE(gt::registerProjectLoadHook(
+        [&](const GtProject& source) {
             auto catalog = std::make_unique<ProjectHookCatalog>();
             catalog->setObjectName(
                 QString::fromUtf8(read(QDir(source.path()).filePath(fileA))));
             return catalog;
-        }, lifetimeOwner.get()));
-    ASSERT_TRUE(
-        gt::registerProjectSaveHook([&](GtProject& target) {
+        },
+        lifetimeOwner.get()));
+    ASSERT_TRUE(gt::registerProjectSaveHook(
+        [&](GtProject& target) {
             auto* catalog = target.findDirectChild<ProjectHookCatalog*>();
             if (!catalog) return true;
             if (!target.files().registerProjectDataDirectory(
@@ -454,7 +455,8 @@ TEST_F(ProjectLifecycleTest, persistsAndRestoresModuleDataWithoutPackage)
             return file.open(QIODevice::WriteOnly) &&
                    file.write(data) == data.size() && !failSave &&
                    file.commit();
-        }, lifetimeOwner.get()));
+        },
+        lifetimeOwner.get()));
 
     ASSERT_TRUE(gtDataModel->openProject(project));
     auto* catalog = project->findDirectChild<ProjectHookCatalog*>();
