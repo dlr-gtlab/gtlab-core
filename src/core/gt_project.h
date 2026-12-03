@@ -51,6 +51,7 @@ class GT_CORE_EXPORT GtProject : public GtObject
     friend class GtProjectUI;
     friend class GtProjectTestAccess;
     friend class GtProjectAnalyzer;
+    friend class GtProjectDependencyAnalyzer;
 
 public:
     /**
@@ -487,7 +488,8 @@ private:
      * Unresolved dependencies preserve the previously stored footprint entries.
      * @return Project-specific footprint
      */
-    GtFootprint createProjectFootprint() const;
+    GtFootprint createProjectFootprint(const QDomElement& manifest,
+                                       const GtProject& source) const;
 };
 
 namespace gt {

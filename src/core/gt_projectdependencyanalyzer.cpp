@@ -6,6 +6,7 @@
  */
 
 #include "gt_projectdependencyanalyzer.h"
+#include "internal/gt_projectstateio_p.h"
 
 #include "gt_project.h"
 #include "gt_objectmemento.h"
@@ -54,9 +55,25 @@ public:
 
 GtProjectDependencyAnalyzer::GtProjectDependencyAnalyzer(
     const GtProject* project) :
+    GtProjectDependencyAnalyzer(
+        project,
+        project
+            ? gt::detail::readProjectStateDirectories(
+                  GtProject::readProjectData(project->path()).documentElement())
+                  .value_or(QList<gt::detail::ProjectStateDirectory>{})
+            : QList<gt::detail::ProjectStateDirectory>{})
+{ }
+
+GtProjectDependencyAnalyzer::GtProjectDependencyAnalyzer(
+    const GtProject* project,
+    const QList<gt::detail::ProjectStateDirectory>& stateDirectories) :
     m_pimpl{std::make_unique<Impl>()}
 {
     m_pimpl->analyze(project);
+    for (const auto& directory : stateDirectories)
+    {
+        m_pimpl->m_directlyRequiredModuleIds.insert(directory.moduleId);
+    }
 }
 
 GtProjectDependencyAnalyzer::~GtProjectDependencyAnalyzer() = default;

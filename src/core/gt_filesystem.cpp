@@ -50,7 +50,8 @@ walkDirectory(const QDir& dir, const QString& prefix, bool recursive,
     auto filters = QDir::Filters(QDir::Files | QDir::NoDotAndDotDot);
     if (recursive) filters |= QDir::Dirs;
     if (wholeTree) filters = allEntries;
-    if (mode == Entries::FilesWithoutFollowingLinks) filters |= QDir::System;
+    if (mode == Entries::FilesWithoutFollowingLinks)
+        filters |= QDir::Hidden | QDir::System;
     auto sorting = dir.sorting();
     sorting.setFlag(QDir::DirsFirst, false);
     sorting |= QDir::DirsLast;

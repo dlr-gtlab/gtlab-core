@@ -58,6 +58,7 @@
 #include <algorithm>
 #include <cassert>
 #include <exception>
+#include <iterator>
 #include <optional>
 
 namespace
@@ -405,10 +406,9 @@ GtProject::upgradeProjectData()
 namespace
 {
 
-constexpr int completeProjectCopy = 8;
-
 QRegularExpression
-backupContentsFilter(bool includeBackups, bool includeMessage)
+backupContentsFilter(bool includeBackups, bool includeMessage,
+                     const QStringList& excludedDirectories = {})
 {
     QStringList exclusions;
     if (!includeBackups)
@@ -418,6 +418,11 @@ backupContentsFilter(bool includeBackups, bool includeMessage)
                           QStringLiteral("(?:/|$)"));
     }
     exclusions.append(QStringLiteral(R"(\.restore-[^/]+(?:/|$))"));
+    std::transform(excludedDirectories.cbegin(), excludedDirectories.cend(),
+                   std::back_inserter(exclusions), [](const auto& directory) {
+                       return QRegularExpression::escape(directory) +
+                              QStringLiteral("(?:/|$)");
+                   });
     if (!includeMessage)
     {
         exclusions.append(
@@ -435,9 +440,17 @@ gt::project::copyProjectData(const QDir& projectDir,
                              const QDir& targetDir,
                              int copyProjectFlags)
 {
+    return detail::copyProjectData(projectDir, targetDir, copyProjectFlags, {});
+}
 
+gt::filesystem::CopyStatus
+gt::project::detail::copyProjectData(const QDir& projectDir,
+                                     const QDir& targetDir,
+                                     int copyProjectFlags,
+                                     const QStringList& excludedDirectories)
+{
     int copyDirFlags = gt::filesystem::Recursive;
-    if (copyProjectFlags & completeProjectCopy)
+    if (copyProjectFlags & detail::completeProjectCopy)
     {
         copyDirFlags |= gt::filesystem::CompleteTree;
     }
@@ -446,12 +459,11 @@ gt::project::copyProjectData(const QDir& projectDir,
         copyDirFlags |= gt::filesystem::OverwriteFiles;
     }
 
-    const auto filter =
-        backupContentsFilter(copyProjectFlags & IncludeBackups,
-                             !(copyProjectFlags & IgnoreBackupMd));
+    const auto filter = backupContentsFilter(
+        copyProjectFlags & IncludeBackups, !(copyProjectFlags & IgnoreBackupMd),
+        excludedDirectories);
     return filesystem::copyDir(projectDir, targetDir, copyDirFlags, filter);
 }
-
 
 
 bool
@@ -535,8 +547,8 @@ GtProject::createBackup(const QString& message) const
                              .arg(backupDir.path());
     });
 
-    if (gt::project::copyProjectData(projectDir, backupDir,
-                                     completeProjectCopy) !=
+    if (gt::project::copyProjectData(
+            projectDir, backupDir, gt::project::detail::completeProjectCopy) !=
         gt::filesystem::CopyStatus::Success)
     {
         gtError() << tr("Could not copy project files to '%1'.")
@@ -1628,14 +1640,6 @@ GtProject::saveProjectOverallData(const GtProject* duplicateSource)
     rootElement.setAttribute(QStringLiteral("version"),
                              gtApp->version().toString());
 
-    // footprint is derived from the modules that the project requires,
-    // not from all modules loaded in the current GTlab environment
-    QDomDocument footPrintDoc;
-    GtFootprint footPrint = createProjectFootprint();
-    footPrintDoc.setContent(footPrint.exportToXML(), true);
-
-    rootElement.appendChild(footPrintDoc.documentElement());
-
     QDomElement commentElement =
             document.createElement(QStringLiteral("comment"));
     QDomText cTxt = document.createTextNode(pimpl->comment);
@@ -1647,6 +1651,13 @@ GtProject::saveProjectOverallData(const GtProject* duplicateSource)
     if (!saveProjectState(source, duplicateSource != nullptr, rootElement,
                           document))
         return false;
+
+    // Include state directories persisted by this save in the footprint.
+    QDomDocument footPrintDoc;
+    footPrintDoc.setContent(
+        createProjectFootprint(rootElement, source).exportToXML(), true);
+    rootElement.insertBefore(footPrintDoc.documentElement(),
+                             rootElement.firstChild());
 
     gt::xml::writeClassModuleMap(rootElement, document, pimpl->classModuleIds);
 
@@ -1840,10 +1851,13 @@ GtProject::saveProjectFiles(const QString& filePath, const QDomDocument& doc)
 }
 
 GtFootprint
-GtProject::createProjectFootprint() const
+GtProject::createProjectFootprint(const QDomElement& manifest,
+                                  const GtProject& source) const
 {
-    // determine the modules that the current project uses directly
-    GtProjectDependencyAnalyzer analyzer(this);
+    const auto declarations = gt::detail::readProjectStateDirectories(manifest);
+    const auto directories =
+        declarations.value_or(QList<gt::detail::ProjectStateDirectory>{});
+    GtProjectDependencyAnalyzer analyzer(this, directories);
 
     // resolve the complete set of modules that the project requires,
     // including transitive module dependencies
@@ -1860,6 +1874,18 @@ GtProject::createProjectFootprint() const
     QSet<QString> unresolved{requirements.unresolved.cbegin(),
                              requirements.unresolved.cend()};
     unresolved.unite(analyzer.unknownUsedClassNames());
+    if (!declarations)
+        unresolved.insert(tr("Unknown project state declarations"));
+
+    // State without a successful load may still require its stored version.
+    QSet<QString> unresolvedState;
+    for (const auto& directory : directories)
+    {
+        if (!source.pimpl->loadedStateDirectories.contains(
+                directory.relativeDirectory))
+            unresolvedState.insert(directory.moduleId);
+    }
+    unresolved.unite(unresolvedState);
 
     // A declaration without an instantiated package may still have recoverable
     // data and dependencies, even if its package file is currently missing.
@@ -1875,7 +1901,7 @@ GtProject::createProjectFootprint() const
 
     // read the previously stored footprint to preserve version information
     QMap<QString, GtVersionNumber> oldModules;
-    const QString oldFootprintData = readFootprint();
+    const QString oldFootprintData = source.readFootprint();
     if (!oldFootprintData.isEmpty())
     {
         oldModules = GtFootprint(oldFootprintData).modules();
@@ -1887,8 +1913,9 @@ GtProject::createProjectFootprint() const
     {
         const bool unresolvedPackage =
             packageSelection.contains(mid) && !findPackage(mid);
-        auto version =
-            unresolvedPackage ? GtVersionNumber{} : modules.version(mid);
+        auto version = unresolvedPackage || unresolvedState.contains(mid)
+                           ? GtVersionNumber{}
+                           : modules.version(mid);
         if (version.isNull())
         {
             version = oldModules.value(mid, GtVersionNumber());

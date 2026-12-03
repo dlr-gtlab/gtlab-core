@@ -10,6 +10,7 @@
 #include "gt_abstractobjectfactory.h"
 #include "gt_objectgroup.h"
 #include "gt_processdata.h"
+#include "gt_projectprovider.h"
 #include "gt_taskgroup.h"
 #include "gt_xmlutilities.h"
 #include "internal/gt_projectio.h"
@@ -522,6 +523,40 @@ TEST(GtProject, backupRestoresCompleteProjectStateDirectories)
     EXPECT_EQ(projectFile.readAll(), manifest);
 }
 
+TEST(GtProject, restoreIncludesHiddenAuxiliaryFiles)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    const QDir root(temp.path());
+    ASSERT_TRUE(writeProjectFile(root.path(), QStringLiteral("Hidden files")));
+    const QStringList paths{"module/.settings", "module/.cache/values.h5"};
+    for (const auto& path : paths)
+    {
+        ASSERT_TRUE(writeBackupTestFile(root, path, "before"));
+    }
+
+    TestProject project(temp.path());
+    project.createBackup();
+    const QDir backups(gt::project::backupDirPath(project));
+    const auto entries = backups.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    ASSERT_EQ(entries.size(), 1);
+    const QDir backup(backups.filePath(entries.constFirst()));
+    for (const auto& path : paths)
+    {
+        ASSERT_TRUE(backup.exists(path));
+        ASSERT_TRUE(writeBackupTestFile(root, path, "after"));
+    }
+
+    ASSERT_EQ(project.restoreBackupFiles(entries.constFirst()),
+              GtProject::RestoreStatus::Success);
+    for (const auto& path : paths)
+    {
+        QFile restored(root.filePath(path));
+        ASSERT_TRUE(restored.open(QIODevice::ReadOnly));
+        EXPECT_EQ(restored.readAll(), "before") << qPrintable(path);
+    }
+}
+
 TEST(GtProject, backupRestoreRollsBackProjectStateDirectory)
 {
     QTemporaryDir temp;
@@ -740,6 +775,78 @@ TEST(GtProject, copyProjectDataSkipsBackupsWhenFlagNotSet)
 
     EXPECT_EQ(status, gt::filesystem::CopyStatus::Success);
     EXPECT_FALSE(QFile::exists(dstDir.path() + "/backup/GTlabBackUpMessage.md"));
+}
+
+TEST(GtProject, duplicateExistingProjectPreservesCompleteState)
+{
+    QTemporaryDir sourceDir;
+    QTemporaryDir targetDir;
+    ASSERT_TRUE(sourceDir.isValid());
+    ASSERT_TRUE(targetDir.isValid());
+    const QDir source(sourceDir.path());
+    const QDir target(targetDir.path());
+    const auto manifest = projectStateManifest(
+        R"(<DIRECTORY module="Unavailable Module" path="state"/>)");
+    ASSERT_TRUE(
+        writeBackupTestFile(source, GtProject::mainFilename(), manifest));
+    ASSERT_TRUE(writeBackupTestFile(source, "state/.hidden", "catalog data"));
+    ASSERT_TRUE(writeBackupTestFile(source, ".unrelated", "do not copy"));
+    ASSERT_TRUE(source.mkpath("state/empty"));
+    ASSERT_TRUE(
+        writeBackupTestFile(source, "backup/snapshot/data", "obsolete"));
+
+    ASSERT_TRUE(writeBackupTestFile(target, "state/user.data", "keep"));
+    EXPECT_EQ(GtProjectProvider::duplicateExistingProject(
+                  source, target, QStringLiteral("Conflicting Copy")),
+              nullptr);
+    EXPECT_TRUE(target.exists("state/user.data"));
+    EXPECT_FALSE(target.exists("state/.hidden"));
+    ASSERT_TRUE(QFile::remove(target.filePath("state/user.data")));
+
+    auto copy = GtProjectProvider::duplicateExistingProject(
+        source, target, QStringLiteral("Upgrade Copy"));
+    ASSERT_NE(copy, nullptr);
+    EXPECT_EQ(copy->objectName(), QStringLiteral("Upgrade Copy"));
+    QFile data(target.filePath("state/.hidden"));
+    ASSERT_TRUE(data.open(QIODevice::ReadOnly));
+    EXPECT_EQ(data.readAll(), "catalog data");
+    EXPECT_TRUE(QFileInfo(target.filePath("state/empty")).isDir());
+    EXPECT_FALSE(target.exists("backup"));
+    EXPECT_FALSE(target.exists(".unrelated"));
+
+    const auto entry = GtProjectIO::readProjectData(target)
+                           .documentElement()
+                           .firstChildElement("PROJECT-STATE")
+                           .firstChildElement("DIRECTORY");
+    EXPECT_EQ(entry.attribute("module"), QStringLiteral("Unavailable Module"));
+    EXPECT_EQ(entry.attribute("path"), QStringLiteral("state"));
+}
+
+TEST(GtProject, duplicateExistingProjectRejectsStateSymlink)
+{
+    QTemporaryDir sourceDir;
+    QTemporaryDir targetDir;
+    ASSERT_TRUE(sourceDir.isValid());
+    ASSERT_TRUE(targetDir.isValid());
+    const QDir source(sourceDir.path());
+    const QDir target(targetDir.path());
+    const auto manifest =
+        projectStateManifest(R"(<DIRECTORY module="Example" path="state"/>)");
+    ASSERT_TRUE(
+        writeBackupTestFile(source, GtProject::mainFilename(), manifest));
+    ASSERT_TRUE(writeBackupTestFile(source, "payload", "unchanged"));
+    ASSERT_TRUE(source.mkpath("state"));
+    const auto link = source.filePath("state/link");
+    if (!QFile::link(source.filePath("payload"), link) ||
+        !QFileInfo(link).isSymLink())
+    {
+        GTEST_SKIP() << "File symlinks are unavailable";
+    }
+
+    EXPECT_EQ(GtProjectProvider::duplicateExistingProject(
+                  source, target, QStringLiteral("Upgrade Copy")),
+              nullptr);
+    EXPECT_FALSE(target.exists("state/link"));
 }
 
 TEST(GtProject, copyProjectDataIncludesBackupsWithFlag)
