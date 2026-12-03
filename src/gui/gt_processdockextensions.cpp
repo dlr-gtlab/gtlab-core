@@ -23,6 +23,7 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <memory>
 #include <utility>
 
 namespace
@@ -176,7 +177,7 @@ gt::gui::detail::initializeProcessDockPages(QStackedWidget* stack,
     QSet<QString> pageIds{QStringLiteral("processes")};
     for (const auto& registration : processDockPages())
     {
-        GtProcessDockPage* page = registration.factory();
+        std::unique_ptr<GtProcessDockPage> page{registration.factory()};
         if (!page)
         {
             gtWarning()
@@ -190,26 +191,25 @@ gt::gui::detail::initializeProcessDockPages(QStackedWidget* stack,
         {
             gtWarning()
                 << "Ignoring a Process Dock page with an empty ID or title.";
-            delete page;
             continue;
         }
 
         if (pageIds.contains(id))
         {
             gtWarning() << "Ignoring duplicate Process Dock page ID:" << id;
-            delete page;
             continue;
         }
         pageIds.insert(id);
 
-        const int pageIndex = stack->addWidget(page);
+        const int pageIndex = stack->addWidget(page.get());
         selector->setTabData(selector->addTab(page->icon(), page->title()), id);
-        QObject::connect(page, &GtProcessDockPage::activationRequested, dock,
+        QObject::connect(page.get(), &GtProcessDockPage::activationRequested, dock,
                          [selector, dock, pageIndex]() {
                              selector->setCurrentIndex(pageIndex);
                              dock->show();
                              dock->raise();
                          });
+        page.release();
     }
 
     selector->setVisible(stack->count() > 1);
