@@ -71,6 +71,10 @@ set(headers
     process_management/process_runner/gt_processrunnerglobals.h
     process_management/process_runner/gt_processrunnertcpconnection.h
     process_management/calculators/gt_exporttomementocalculator.h
+    process_management/helper/gt_cleanuppropertyconnections.h
+    process_management/helper/gt_deepcopytask.h
+    process_management/helper/gt_taskanalysis.h
+    process_management/helper/gt_pasteprocesselement.h
     settings/gt_shortcutsettingsdata.h
     collection/gt_collectionsinstallpath.h
     states/gt_state.h
@@ -202,6 +206,10 @@ set(sources
     process_management/process_runner/gt_processrunnerglobals.cpp
     process_management/process_runner/gt_processrunnertcpconnection.cpp
     process_management/calculators/gt_exporttomementocalculator.cpp
+    process_management/helper/gt_cleanuppropertyconnections.cpp
+    process_management/helper/gt_deepcopytask.cpp
+    process_management/helper/gt_taskanalysis.cpp
+    process_management/helper/gt_pasteprocesselement.cpp
     settings/gt_shortcutsettingsdata.cpp
     states/gt_state.cpp
     states/gt_stategroup.cpp
@@ -276,6 +284,7 @@ target_include_directories(GTlabCore
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/process_management>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/process_management/calculators>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/process_management/process_runner>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/process_management/helper>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/process_management/process_runner/commands>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/provider>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/settings>
