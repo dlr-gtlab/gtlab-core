@@ -106,7 +106,7 @@ protected:
      * @param project
      * @return
      */
-    GtObjectList loadProjectData(GtProject* project);
+    static GtObjectList loadProjectData(GtProject* project);
 
     /**
      * @brief saveProjectData
