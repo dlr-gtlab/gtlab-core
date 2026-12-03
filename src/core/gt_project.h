@@ -380,6 +380,9 @@ private:
     /// Updates class-to-module mappings from the current object tree.
     void updateClassModuleIds();
 
+    /// Reads the objects to attach when opening the project.
+    GtObjectList readProjectObjects();
+
     /**
      * @brief readProcessData
      * @return

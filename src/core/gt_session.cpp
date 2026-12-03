@@ -45,26 +45,12 @@ GtSession::GtSession() : m_valid(false)
 GtObjectList
 GtSession::loadProjectData(GtProject* project)
 {
-    GtObjectList retval;
-
     if (!project)
     {
-        return retval;
+        return {};
     }
 
-    // module data
-    GtObjectList moduleData = project->readModuleData();
-    retval.append(moduleData);
-
-    // process data
-    retval.append(project->readProcessData());
-
-    retval.append(project->readHookData());
-
-    // label data
-    retval.append(project->readLabelData(moduleData));
-
-    return retval;
+    return project->readProjectObjects();
 }
 
 bool

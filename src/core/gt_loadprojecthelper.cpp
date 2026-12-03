@@ -29,17 +29,7 @@ GtLoadProjectHelper::run()
         return;
     }
 
-    // module data
-    GtObjectList moduleData = m_project->readModuleData();
-    m_objects.append(moduleData);
-
-    // process data
-    m_objects.append(m_project->readProcessData());
-
-    m_objects.append(m_project->readHookData());
-
-    // label data
-    m_objects.append(m_project->readLabelData(moduleData));
+    m_objects.append(m_project->readProjectObjects());
 
     foreach (GtObject* obj, m_objects)
     {

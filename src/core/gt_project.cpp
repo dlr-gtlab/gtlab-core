@@ -885,6 +885,17 @@ GtProject::updateClassModuleIds()
     pimpl->classModuleIds = std::move(updated);
 }
 
+GtObjectList
+GtProject::readProjectObjects()
+{
+    const auto moduleData = readModuleData();
+    auto objects = moduleData;
+    objects.append(readProcessData());
+    objects.append(readHookData());
+    objects.append(readLabelData(moduleData));
+    return objects;
+}
+
 GtObject*
 GtProject::readProcessData()
 {

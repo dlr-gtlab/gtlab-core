@@ -495,7 +495,7 @@ TEST_F(ProjectLifecycleTest, persistsAndRestoresModuleDataWithoutPackage)
     EXPECT_EQ(read(backup.filePath(GtProject::mainFilename())), savedManifest);
 
     ASSERT_TRUE(gtDataModel->closeProject(project));
-    owner.reset();
+    lifetimeOwner.reset();
     ASSERT_TRUE(gtDataModel->openProject(project));
     EXPECT_EQ(project->findDirectChild<ProjectHookCatalog*>(), nullptr);
     ASSERT_TRUE(gtDataModel->saveProject(project));
