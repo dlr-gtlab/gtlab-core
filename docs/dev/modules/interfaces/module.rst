@@ -185,7 +185,8 @@ until the project is reopened. A saver that returns false or throws stops the
 save. Files already written stay on disk. Create the target directory only
 when writing state.
 
-The project manifest records each state directory and its owning module.
+The project manifest records each saved state directory and its owning module.
+A saver that leaves no directory does not add a declaration.
 Save As saves the cloned state through the registered saver, or copies the
 saved directory when a module is unavailable or its loader failed. Backup
 restore replaces declared Project State Directories as units and preserves

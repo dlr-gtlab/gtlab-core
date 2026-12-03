@@ -42,7 +42,9 @@ GtSession::GtSession() : m_valid(false)
 
 }
 
+// Keep the existing member signature for binary compatibility.
 GtObjectList
+// cppcheck-suppress functionStatic
 GtSession::loadProjectData(GtProject* project)
 {
     if (!project)

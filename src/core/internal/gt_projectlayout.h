@@ -12,7 +12,6 @@ namespace gt::project::detail
 
 inline constexpr char backupDirectory[] = "backup";
 inline constexpr char tasksDirectory[] = "tasks";
-inline constexpr char taskSuffix[] = ".gttask";
 
 } // namespace gt::project::detail
 

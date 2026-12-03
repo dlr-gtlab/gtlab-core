@@ -118,3 +118,15 @@ TEST_F(TestGtFilesystem, copyDirOverwritesExistingFilesWithFlag)
     EXPECT_EQ(status, gt::filesystem::CopyStatus::Success);
     EXPECT_EQ(readFile(targetDir.filePath("top.txt")), "top");
 }
+
+TEST_F(TestGtFilesystem, copyDirReportsAFileCopyFailure)
+{
+    ASSERT_TRUE(QDir(targetDir.path()).mkdir("top.txt"));
+
+    const auto status = gt::filesystem::copyDir(
+        QDir(sourceDir.path()), QDir(targetDir.path()),
+        gt::filesystem::OverwriteFiles, QRegularExpression("top\\.txt$"));
+
+    EXPECT_NE(status, gt::filesystem::CopyStatus::Success);
+    EXPECT_TRUE(QFileInfo(targetDir.filePath("top.txt")).isDir());
+}

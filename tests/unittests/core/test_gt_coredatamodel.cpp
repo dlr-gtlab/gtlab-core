@@ -759,6 +759,68 @@ TEST_F(ProjectLifecycleTest, rejectsUndeclaredDirectoryAndAbortsOnSaverFailure)
     EXPECT_TRUE(readStateFile(root, manifest).contains("PROJECT-STATE"));
 }
 
+TEST_F(ProjectLifecycleTest, saverWithoutDirectoryDoesNotClaimProjectState)
+{
+    gt::detail::ScopedProjectStateIORegistry registry;
+    auto* project = createProject(QStringLiteral("Empty Project State"));
+    ASSERT_NE(project, nullptr);
+    ASSERT_TRUE(gtDataModel->newProject(project, false));
+
+    ASSERT_TRUE(gt::registerProjectStateIO(
+        stateModule, {stateDirectory,
+                      [](const GtProject&, const QDir&)
+                          -> gt::ProjectStateLoadResult { return {}; },
+                      [](const GtProject&, const QDir&) { return true; }}));
+
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    const QDir root(project->path());
+    EXPECT_FALSE(root.exists(stateDirectory));
+    EXPECT_FALSE(readStateFile(root, GtProject::mainFilename())
+                     .contains("PROJECT-STATE"));
+
+    ASSERT_TRUE(gtDataModel->closeProject(project));
+    ASSERT_TRUE(root.mkpath(stateDirectory));
+    ASSERT_TRUE(writeStateFile(QDir(root.filePath(stateDirectory)), stateFile,
+                               "Unrelated contents"));
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    EXPECT_FALSE(GtProjectAnalyzer(project).projectStateErrors().isEmpty());
+}
+
+TEST_F(ProjectLifecycleTest, preservesOpaqueProjectStateMetadata)
+{
+    gt::detail::ScopedProjectStateIORegistry registry;
+    auto* project = createProject(QStringLiteral("Opaque Project State"));
+    ASSERT_NE(project, nullptr);
+    ASSERT_TRUE(gtDataModel->newProject(project, false));
+
+    const QDir root(project->path());
+    const auto manifest = GtProject::mainFilename();
+    auto saved = readStateFile(root, manifest);
+    ASSERT_TRUE(saved.contains("</GTLAB>"));
+    ASSERT_TRUE(writeStateFile(
+        root, manifest,
+        saved.replace("</GTLAB>",
+                      "<PROJECTFILES><DIRECTORY name=\"module-state\"/>"
+                      "</PROJECTFILES></GTLAB>")));
+    ASSERT_TRUE(gt::registerProjectStateIO(stateModule, catalogStateIO()));
+
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    EXPECT_EQ(project->findDirectChild<ProjectStateCatalog*>(), nullptr);
+    EXPECT_FALSE(GtProjectAnalyzer(project).projectStateErrors().isEmpty());
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    saved = readStateFile(root, manifest);
+    EXPECT_TRUE(saved.contains("<PROJECTFILES>"));
+    EXPECT_TRUE(saved.contains("name=\"module-state\""));
+    EXPECT_FALSE(saved.contains("PROJECT-STATE"));
+
+    GtProjectProvider provider(project);
+    std::unique_ptr<GtProject> duplicate(
+        provider.duplicateProject(QStringLiteral("Opaque Copy"),
+                                  gtTestHelper->newTempDir().absolutePath()));
+    EXPECT_EQ(duplicate, nullptr);
+}
+
 TEST_F(ProjectLifecycleTest, duplicatePreservesTaskUuids)
 {
     GtProject* source = createProject(QStringLiteral("Task Source Project"));

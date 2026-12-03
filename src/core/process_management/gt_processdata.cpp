@@ -17,7 +17,6 @@
 #include "gt_qtutilities.h"
 #include "gt_coredatamodel.h"
 #include "gt_coreapplication.h"
-#include "internal/gt_projectlayout.h"
 
 #include "gt_processdata.h"
 
@@ -405,8 +404,8 @@ GtProcessData::Impl::readTaskGroups(const QString& projectPath,
         return false;
     }
 
-    QDir dir(projectPath + QDir::separator() +
-             gt::project::detail::tasksDirectory + QDir::separator() + scopeId);
+    QDir dir(projectPath + QDir::separator() + "tasks" + QDir::separator() +
+             scopeId);
 
     if (!dir.exists())
     {

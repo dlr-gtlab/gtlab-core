@@ -481,7 +481,7 @@ TEST(GtProject, backupRestoresCompleteProjectStateDirectories)
     ASSERT_TRUE(writeBackupTestFile(root, mainFile, manifest));
     ASSERT_TRUE(writeBackupTestFile(root, "state/.hidden", "original"));
     ASSERT_TRUE(root.mkpath("state/empty"));
-    ASSERT_TRUE(writeBackupTestFile(root, "user/notes", "old notes"));
+    ASSERT_TRUE(writeBackupTestFile(root, "module/values.h5", "old values"));
 
     TestProject project(temp.path());
     project.createBackup();
@@ -500,7 +500,8 @@ TEST(GtProject, backupRestoresCompleteProjectStateDirectories)
     ASSERT_TRUE(writeBackupTestFile(root, "state/.hidden", "modified"));
     ASSERT_TRUE(writeBackupTestFile(root, "state/new.data", "new"));
     ASSERT_TRUE(writeBackupTestFile(root, "extra-state/new.data", "new"));
-    ASSERT_TRUE(writeBackupTestFile(root, "user/notes", "new notes"));
+    ASSERT_TRUE(writeBackupTestFile(root, "module/values.h5", "new values"));
+    ASSERT_TRUE(writeBackupTestFile(root, "user/notes", "unrelated"));
 
     ASSERT_EQ(project.restoreBackupFiles(entries.first()),
               GtProject::RestoreStatus::Success);
@@ -510,9 +511,12 @@ TEST(GtProject, backupRestoresCompleteProjectStateDirectories)
     EXPECT_TRUE(root.exists("state/empty"));
     EXPECT_FALSE(root.exists("state/new.data"));
     EXPECT_FALSE(root.exists("extra-state"));
+    QFile auxiliary(root.filePath("module/values.h5"));
+    ASSERT_TRUE(auxiliary.open(QIODevice::ReadOnly));
+    EXPECT_EQ(auxiliary.readAll(), "old values");
     QFile unrelated(root.filePath("user/notes"));
     ASSERT_TRUE(unrelated.open(QIODevice::ReadOnly));
-    EXPECT_EQ(unrelated.readAll(), "new notes");
+    EXPECT_EQ(unrelated.readAll(), "unrelated");
     QFile projectFile(root.filePath(mainFile));
     ASSERT_TRUE(projectFile.open(QIODevice::ReadOnly));
     EXPECT_EQ(projectFile.readAll(), manifest);
@@ -544,6 +548,48 @@ TEST(GtProject, backupRestoreRollsBackProjectStateDirectory)
     ASSERT_TRUE(projectFile.open(QIODevice::ReadOnly));
     EXPECT_EQ(projectFile.readAll(), originalManifest);
     EXPECT_TRUE(project.isValid());
+}
+
+TEST(GtProject, backupDoesNotKeepAnIncompleteCopy)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    const QDir root(temp.path());
+    ASSERT_TRUE(writeBackupTestFile(root, GtProject::mainFilename(),
+                                    projectStateManifest({})));
+    const auto link = root.filePath("z-link");
+    if (!QFile::link(root.filePath(GtProject::mainFilename()), link) ||
+        !QFileInfo(link).isSymLink())
+    {
+        GTEST_SKIP() << "File symlinks are unavailable";
+    }
+
+    TestProject project(temp.path());
+    project.createBackup();
+    const QDir backups(gt::project::backupDirPath(project));
+    EXPECT_TRUE(backups.entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
+}
+
+TEST(GtProject, restoreRecoversMissingManifest)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    ASSERT_TRUE(
+        writeProjectFile(tempDir.path(), QStringLiteral("Recoverable")));
+    TestProject project(tempDir.path());
+    ASSERT_TRUE(project.isValid());
+    project.createBackup();
+
+    const QDir backups(gt::project::backupDirPath(project));
+    const auto entries = backups.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    ASSERT_EQ(entries.size(), 1);
+    const auto manifest =
+        QDir(tempDir.path()).filePath(GtProject::mainFilename());
+    ASSERT_TRUE(QFile::remove(manifest));
+
+    EXPECT_EQ(project.restoreBackupFiles(entries.constFirst()),
+              GtProject::RestoreStatus::Success);
+    EXPECT_TRUE(QFileInfo::exists(manifest));
 }
 
 TEST(GtProject, restoreRefusesConflictingUndeclaredDirectory)
@@ -597,6 +643,32 @@ TEST(GtProject, restoreRefusesProjectStateSymlink)
     EXPECT_FALSE(external.exists("backup.data"));
 }
 
+TEST(GtProject, restoreRefusesLinkedBackupFile)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    const QDir root(temp.path());
+    const QDir backup(root.filePath("backup/linked"));
+    const auto mainFile = GtProject::mainFilename();
+    ASSERT_TRUE(writeBackupTestFile(root, mainFile, projectStateManifest({})));
+    ASSERT_TRUE(
+        writeBackupTestFile(backup, mainFile, projectStateManifest({})));
+    ASSERT_TRUE(writeBackupTestFile(root, "example.gtmod", "current"));
+    const auto linked = backup.filePath("example.gtmod");
+    if (!QFile::link(root.filePath("example.gtmod"), linked) ||
+        !QFileInfo(linked).isSymLink())
+    {
+        GTEST_SKIP() << "File symlinks are unavailable";
+    }
+
+    TestProject project(temp.path());
+    EXPECT_EQ(project.restoreBackupFiles("linked"),
+              GtProject::RestoreStatus::ErrorCopyFailed);
+    QFile original(root.filePath("example.gtmod"));
+    ASSERT_TRUE(original.open(QIODevice::ReadOnly));
+    EXPECT_EQ(original.readAll(), "current");
+}
+
 TEST(GtProject, invalidStateDeclarationCannotClaimCoreManifest)
 {
     QTemporaryDir temp;
@@ -612,13 +684,13 @@ TEST(GtProject, invalidStateDeclarationCannotClaimCoreManifest)
 
     TestProject project(temp.path());
     EXPECT_EQ(project.restoreBackupFiles("reserved"),
-              GtProject::RestoreStatus::Success);
+              GtProject::RestoreStatus::ErrorCopyFailed);
     QFile projectFile(root.filePath(mainFile));
     ASSERT_TRUE(projectFile.open(QIODevice::ReadOnly));
-    EXPECT_EQ(projectFile.readAll(), backupManifest);
+    EXPECT_EQ(projectFile.readAll(), originalManifest);
 }
 
-TEST(GtProject, restoreUnderstandsLegacyDirectoryAndPreservesUnknownFilters)
+TEST(GtProject, restoreRejectsOpaqueStateDeclarations)
 {
     QTemporaryDir temp;
     ASSERT_TRUE(temp.isValid());
@@ -640,9 +712,9 @@ TEST(GtProject, restoreUnderstandsLegacyDirectoryAndPreservesUnknownFilters)
     ASSERT_TRUE(writeBackupTestFile(root, "future/index-new.data", "future"));
 
     TestProject project(temp.path());
-    ASSERT_EQ(project.restoreBackupFiles("legacy"),
-              GtProject::RestoreStatus::Success);
-    EXPECT_FALSE(root.exists("legacy"));
+    EXPECT_EQ(project.restoreBackupFiles("legacy"),
+              GtProject::RestoreStatus::ErrorCopyFailed);
+    EXPECT_TRUE(root.exists("legacy/new.data"));
     EXPECT_TRUE(root.exists("future/index-new.data"));
 }
 

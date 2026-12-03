@@ -55,7 +55,9 @@ public:
 
     /**
      * @brief Returns Project State IO errors recorded while opening the project.
+     * The returned list remains valid after the analyzer is destroyed.
      */
+    // cppcheck-suppress returnByReference
     GT_CORE_EXPORT QStringList projectStateErrors() const;
 
     /**

@@ -12,6 +12,8 @@
 #include <QDomElement>
 #include <QList>
 
+#include <optional>
+
 namespace gt
 {
 namespace detail
@@ -27,22 +29,18 @@ struct ProjectStateDirectory
 {
     QString moduleId;
     QString relativeDirectory;
-    bool valid;
-    QDomElement declaration;
-    QDomElement container;
 };
 
 const QList<ProjectStateRegistration>& projectStateRegistrations();
-QList<ProjectStateDirectory> readProjectStateDirectories(
+std::optional<QList<ProjectStateDirectory>> readProjectStateDirectories(
     const QDomElement& root);
 void writeProjectStateDirectories(QDomElement& root, QDomDocument& doc,
                                   const QList<ProjectStateDirectory>& dirs);
 
 bool isProjectStateDirectoryPath(const QString& path);
 bool projectStateDirectoriesOverlap(const QString& a, const QString& b);
-bool isSafeProjectStateTree(const QDir& root, const QString& relativeDirectory);
-bool copyProjectStateTree(const QDir& source, const QDir& target,
-                          const QString& relativeDirectory);
+void preserveOpaqueProjectState(const QDomElement& source, QDomElement& target,
+                                QDomDocument& doc);
 
 /** @brief Uses an empty registry for the duration of a test. */
 class ScopedProjectStateIORegistry

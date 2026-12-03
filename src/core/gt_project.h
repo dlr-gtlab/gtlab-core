@@ -400,7 +400,7 @@ private:
 
     /// Loads and records problems with module project state.
     std::vector<std::unique_ptr<GtObject>> readProjectState();
-    QStringList projectStateErrors() const;
+    const QStringList& projectStateErrors() const;
     bool saveProjectState(const GtProject& source, bool duplicate,
                           QDomElement& root, QDomDocument& doc);
 

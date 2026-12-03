@@ -11,10 +11,14 @@
 
 #include "gt_project.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace
 {
+
+const auto projectStateTag = QLatin1String("PROJECT-STATE");
+const auto legacyProjectFilesTag = QLatin1String("PROJECTFILES");
 
 QList<gt::detail::ProjectStateRegistration>&
 registry()
@@ -59,12 +63,13 @@ gt::registerProjectStateIO(const QString& moduleId, ProjectStateIO io)
         !gt::detail::isProjectStateDirectoryPath(io.relativeDirectory))
         return false;
 
-    for (const auto& entry : gt::detail::projectStateRegistrations())
-    {
-        if (gt::detail::projectStateDirectoriesOverlap(
-                io.relativeDirectory, entry.io.relativeDirectory))
-            return false;
-    }
+    const auto& registrations = gt::detail::projectStateRegistrations();
+    if (std::any_of(registrations.cbegin(), registrations.cend(),
+                    [&io](const auto& entry) {
+                        return gt::detail::projectStateDirectoriesOverlap(
+                            io.relativeDirectory, entry.io.relativeDirectory);
+                    }))
+        return false;
 
     registry().append({moduleId, std::move(io)});
     return true;
@@ -87,44 +92,38 @@ gt::detail::ScopedProjectStateIORegistry::~ScopedProjectStateIORegistry()
     registry() = std::move(m_previous);
 }
 
-QList<gt::detail::ProjectStateDirectory>
+std::optional<QList<gt::detail::ProjectStateDirectory>>
 gt::detail::readProjectStateDirectories(const QDomElement& root)
 {
+    if (root.isNull() ||
+        !root.firstChildElement(legacyProjectFilesTag).isNull())
+        return std::nullopt;
+
     QList<ProjectStateDirectory> directories;
-    for (auto group = root.firstChildElement(); !group.isNull();
-         group = group.nextSiblingElement())
+    const auto group = root.firstChildElement(projectStateTag);
+    if (group.isNull()) return directories;
+    if (group.hasAttributes() || !group.text().trimmed().isEmpty() ||
+        !group.nextSiblingElement(projectStateTag).isNull())
+        return std::nullopt;
+
+    for (auto entry = group.firstChildElement(); !entry.isNull();
+         entry = entry.nextSiblingElement())
     {
-        const bool legacy = group.tagName() == QLatin1String("PROJECTFILES");
-        if (!legacy && group.tagName() != QLatin1String("PROJECT-STATE"))
-            continue;
+        const auto path = entry.attribute(QStringLiteral("path"));
+        const auto module = entry.attribute(QStringLiteral("module"));
+        if (entry.tagName() != QLatin1String("DIRECTORY") ||
+            entry.attributes().count() != 2 || module.trimmed().isEmpty() ||
+            !isProjectStateDirectoryPath(path) ||
+            !entry.firstChildElement().isNull())
+            return std::nullopt;
 
-        const bool opaque =
-            group.hasAttributes() || (!group.text().trimmed().isEmpty() &&
-                                      group.firstChildElement().isNull());
-        if (opaque && group.firstChildElement().isNull())
-            directories.append({{}, {}, false, {}, group});
-
-        for (auto entry = group.firstChildElement(); !entry.isNull();
-             entry = entry.nextSiblingElement())
-        {
-            const bool legacyName =
-                legacy && entry.tagName() == QLatin1String("DIRECTORY");
-            const auto directory = entry.attribute(
-                legacyName ? QStringLiteral("name") : QStringLiteral("path"));
-            const auto module = entry.attribute(QStringLiteral("module"));
-            const auto expectedTag =
-                legacy ? QLatin1String("MODULE-DATA-DIRECTORY")
-                       : QLatin1String("DIRECTORY");
-            const bool valid =
-                !opaque && isProjectStateDirectoryPath(directory) &&
-                entry.text().trimmed().isEmpty() &&
-                entry.firstChildElement().isNull() &&
-                ((legacyName && entry.attributes().count() == 1) ||
-                 (entry.tagName() == expectedTag &&
-                  entry.attributes().count() == 2 &&
-                  !module.trimmed().isEmpty()));
-            directories.append({module, directory, valid, entry, group});
-        }
+        if (std::any_of(directories.cbegin(), directories.cend(),
+                        [&path](const auto& dir) {
+                            return projectStateDirectoriesOverlap(
+                                path, dir.relativeDirectory);
+                        }))
+            return std::nullopt;
+        directories.append({module, path});
     }
 
     return directories;
@@ -135,36 +134,27 @@ gt::detail::writeProjectStateDirectories(
     QDomElement& root, QDomDocument& doc,
     const QList<ProjectStateDirectory>& dirs)
 {
-    auto state = doc.createElement(QStringLiteral("PROJECT-STATE"));
-    auto legacy = doc.createElement(QStringLiteral("PROJECTFILES"));
-    QList<QDomElement> opaqueGroups;
+    if (dirs.isEmpty()) return;
+    auto state = doc.createElement(projectStateTag);
     for (const auto& dir : dirs)
     {
-        if (dir.container.hasAttributes() ||
-            (dir.declaration.isNull() && !dir.container.isNull()))
-        {
-            if (!opaqueGroups.contains(dir.container))
-            {
-                root.appendChild(doc.importNode(dir.container, true));
-                opaqueGroups.append(dir.container);
-            }
-        }
-        else if (dir.valid && !dir.moduleId.isEmpty())
-        {
-            auto entry = doc.createElement(QStringLiteral("DIRECTORY"));
-            entry.setAttribute(QStringLiteral("module"), dir.moduleId);
-            entry.setAttribute(QStringLiteral("path"), dir.relativeDirectory);
-            state.appendChild(entry);
-        }
-        else if (dir.container.tagName() == QLatin1String("PROJECTFILES"))
-        {
-            legacy.appendChild(doc.importNode(dir.declaration, true));
-        }
-        else
-        {
-            state.appendChild(doc.importNode(dir.declaration, true));
-        }
+        auto entry = doc.createElement(QStringLiteral("DIRECTORY"));
+        entry.setAttribute(QStringLiteral("module"), dir.moduleId);
+        entry.setAttribute(QStringLiteral("path"), dir.relativeDirectory);
+        state.appendChild(entry);
     }
-    if (state.hasChildNodes()) root.appendChild(state);
-    if (legacy.hasChildNodes()) root.appendChild(legacy);
+    root.appendChild(state);
+}
+
+void
+gt::detail::preserveOpaqueProjectState(const QDomElement& source,
+                                       QDomElement& target, QDomDocument& doc)
+{
+    for (auto group = source.firstChildElement(); !group.isNull();
+         group = group.nextSiblingElement())
+    {
+        if (group.tagName() == projectStateTag ||
+            group.tagName() == legacyProjectFilesTag)
+            target.appendChild(doc.importNode(group, true));
+    }
 }
