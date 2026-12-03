@@ -13,6 +13,7 @@
 #include "gt_objectgroup.h"
 
 
+#include "gt_pasteprocesselement.h"
 #include "test_gt_processtestclasses.h"
 #include "gt_task.h"
 
@@ -649,6 +650,59 @@ TEST_F(TestGtTaskPropertyConnections, cleanSubtask1ShouldHaveNoEffect)
     ASSERT_EQ(retval2.foreign.size(), 2);
     ASSERT_EQ(retval2.stale.size(), 2);
     ASSERT_EQ(retval2.obsolete.size(), 1);
+}
+
+TEST_F(TestGtTaskPropertyConnections, deepCopySubtask1AndPaste)
+{
+    auto subtask1_copied = gt::process::deepCopyTask(*subtask1);
+
+    // get the copied sub components
+    ASSERT_TRUE(subtask1_copied);
+
+    auto propCons =
+        subtask1_copied->findDirectChildren<GtPropertyConnection*>();
+
+    ASSERT_EQ(propCons.size(), 4);
+
+    GtTaskGroup targetGroup;
+    auto* newtask = new GtTask;
+    targetGroup.appendChild(newtask);
+
+    ASSERT_TRUE(gt::process::pasteProcessComponent(*newtask,
+                                                   std::move(subtask1_copied)));
+
+    // check if subtask connections have been transferred into the new roottask
+    auto newtaskChildren = newtask->findDirectChildren();
+
+    for (auto p : qAsConst(propCons))
+    {
+        ASSERT_TRUE(newtaskChildren.contains(p));
+    }
+}
+
+
+TEST_F(TestGtTaskPropertyConnections, pasteKeepsConnectionsIfRootRejectsThem)
+{
+    class TaskRejectingConnections : public GtTask
+    {
+    protected:
+        bool childAccepted(GtObject* child) override
+        {
+            return !qobject_cast<GtPropertyConnection*>(child);
+        }
+    } target;
+
+    auto copy = gt::process::deepCopyTask(*subtask1);
+    ASSERT_TRUE(copy);
+    auto* pastedTask = copy.get();
+    const auto connections =
+        pastedTask->findDirectChildren<GtPropertyConnection*>();
+    ASSERT_EQ(connections.size(), 4);
+
+    ASSERT_TRUE(gt::process::pasteProcessComponent(target, std::move(copy)));
+    EXPECT_EQ(pastedTask->parent(), &target);
+    EXPECT_EQ(pastedTask->findDirectChildren<GtPropertyConnection*>(),
+              connections);
 }
 
 class TestGtTaskRelativeObjectLinkProperty : public ::testing::Test

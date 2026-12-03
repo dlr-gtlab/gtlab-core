@@ -74,6 +74,7 @@ set(headers
     process_management/helper/gt_cleanuppropertyconnections.h
     process_management/helper/gt_deepcopytask.h
     process_management/helper/gt_taskanalysis.h
+    process_management/helper/gt_pasteprocesselement.h
     settings/gt_shortcutsettingsdata.h
     collection/gt_collectionsinstallpath.h
     states/gt_state.h
@@ -208,6 +209,7 @@ set(sources
     process_management/helper/gt_cleanuppropertyconnections.cpp
     process_management/helper/gt_deepcopytask.cpp
     process_management/helper/gt_taskanalysis.cpp
+    process_management/helper/gt_pasteprocesselement.cpp
     settings/gt_shortcutsettingsdata.cpp
     states/gt_state.cpp
     states/gt_stategroup.cpp
