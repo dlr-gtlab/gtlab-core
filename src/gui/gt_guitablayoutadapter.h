@@ -73,11 +73,11 @@ private:
     QPointer<GtTabWidget> m_tab;
     QHash<QWidget*, QPointer<GtMdiItem>> m_openItems;
 
-    void setTabButtons(int index, GtMdiItem& item, GtMdiWidget& widget);
-    void undockItem(GtMdiItem& item, GtMdiWidget& widget);
+    void setTabButtons(int index, GtMdiItem& guiItem, GtMdiWidget& widget);
+    void undockItem(GtMdiItem& guiItem, GtMdiWidget& widget);
     void onTabCloseRequested(int idx);
 
-    void onObjectNameChanged(GtMdiItem* item);
+    void onObjectNameChanged(GtMdiItem* guiItem);
 };
 
 #endif // GT_GUITABLAYOUTADAPTER_H

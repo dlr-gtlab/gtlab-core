@@ -34,7 +34,7 @@ windowTitle(GtMdiItem& item)
 } // namespace
 
 void
-GtGuiTabLayoutAdapter::setTabButtons(int index, GtMdiItem& item,
+GtGuiTabLayoutAdapter::setTabButtons(int index, GtMdiItem& guiItem,
                                      GtMdiWidget& widget)
 {
     // set custom close button
@@ -68,15 +68,15 @@ GtGuiTabLayoutAdapter::setTabButtons(int index, GtMdiItem& item,
 
     connect(closeBtn, &QPushButton::clicked, &widget, &QObject::deleteLater);
     connect(undockBtn, &QPushButton::clicked, this,
-            [this, item = QPointer<GtMdiItem>(&item),
+            [this, guiItem = QPointer<GtMdiItem>(&guiItem),
              widget = QPointer<GtMdiWidget>(&widget)] {
-                if (item && widget) undockItem(*item, *widget);
+                if (guiItem && widget) undockItem(*guiItem, *widget);
             });
     m_tab->tabBar()->setTabButton(index, QTabBar::RightSide, layoutWidget);
 }
 
 void
-GtGuiTabLayoutAdapter::undockItem(GtMdiItem& item, GtMdiWidget& widget)
+GtGuiTabLayoutAdapter::undockItem(GtMdiItem& guiItem, GtMdiWidget& widget)
 {
     const int index = m_tab->indexOf(&widget);
     if (index < 0) return;
@@ -97,11 +97,11 @@ GtGuiTabLayoutAdapter::undockItem(GtMdiItem& item, GtMdiWidget& widget)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    if (!item.toolbarActions().empty())
+    if (!guiItem.toolbarActions().empty())
     {
         auto* toolbar = new GtQmlToolbar(window);
-        auto* group =
-            new GtQmlToolbarGroup(tr("Edit"), item.toolbarActions(), toolbar);
+        auto* group = new GtQmlToolbarGroup(tr("Edit"),
+                                            guiItem.toolbarActions(), toolbar);
         toolbar->addToolbarGroup(group);
         toolbar->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         toolbar->setDarkMode(gtApp->inDarkMode());
@@ -116,7 +116,7 @@ GtGuiTabLayoutAdapter::undockItem(GtMdiItem& item, GtMdiWidget& widget)
         if (group->isVisible()) size.rheight() += toolbar->sizeHint().height();
     }
 
-    setContainingWidget(item, window);
+    setContainingWidget(guiItem, window);
     m_tab->removeTab(index);
     layout->addWidget(&widget, 1);
     widget.show();
@@ -124,17 +124,17 @@ GtGuiTabLayoutAdapter::undockItem(GtMdiItem& item, GtMdiWidget& widget)
     // Defer reparenting until the window's hide event has finished.
     connect(
         window, &GtMdiWidget::redockWidget, this,
-        [this, item = QPointer<GtMdiItem>(&item),
+        [this, guiItem = QPointer<GtMdiItem>(&guiItem),
          widget = QPointer<GtMdiWidget>(&widget),
          window = QPointer<GtMdiWidget>(window)] {
-            if (!m_tab || !item || !widget || !window) return;
+            if (!m_tab || !guiItem || !widget || !window) return;
 
             widget->setParent(m_tab);
             delete window;
-            setContainingWidget(*item, widget);
-            const int index =
-                m_tab->addTab(widget, widget->windowIcon(), item->objectName());
-            setTabButtons(index, *item, *widget);
+            setContainingWidget(*guiItem, widget);
+            const int index = m_tab->addTab(widget, widget->windowIcon(),
+                                            guiItem->objectName());
+            setTabButtons(index, *guiItem, *widget);
             m_tab->setCurrentIndex(index);
         },
         Qt::QueuedConnection);
@@ -286,14 +286,14 @@ GtGuiTabLayoutAdapter::onTabCloseRequested(int idx)
 }
 
 void
-GtGuiTabLayoutAdapter::onObjectNameChanged(GtMdiItem* item)
+GtGuiTabLayoutAdapter::onObjectNameChanged(GtMdiItem* guiItem)
 {
     assert(!isNull());
-    assert(item);
+    assert(guiItem);
 
-    item->widget()->setWindowTitle(windowTitle(*item));
+    guiItem->widget()->setWindowTitle(windowTitle(*guiItem));
 
-    int index = m_tab->indexOf(item->widget());
+    int index = m_tab->indexOf(guiItem->widget());
     if (index < 0) return;
-    m_tab->setTabText(index, item->objectName());
+    m_tab->setTabText(index, guiItem->objectName());
 }
