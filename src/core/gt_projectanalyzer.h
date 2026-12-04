@@ -54,6 +54,13 @@ public:
     GT_CORE_EXPORT QStringList unknownClasses();
 
     /**
+     * @brief Returns Project State IO errors recorded while opening the project.
+     * The returned list remains valid after the analyzer is destroyed.
+     */
+    // cppcheck-suppress returnByReference
+    GT_CORE_EXPORT QStringList projectStateErrors() const;
+
+    /**
      * @brief Returns footprint of project.
      * @return Footprint of project.
      */

@@ -16,6 +16,7 @@
 #include <QStringList>
 #include <QMap>
 #include <memory>
+#include <vector>
 
 #include "gt_object.h"
 #include "gt_session.h"
@@ -49,6 +50,8 @@ class GT_CORE_EXPORT GtProject : public GtObject
     friend class GtSaveProjectHelper;
     friend class GtProjectUI;
     friend class GtProjectTestAccess;
+    friend class GtProjectAnalyzer;
+    friend class GtProjectDependencyAnalyzer;
 
 public:
     /**
@@ -375,6 +378,9 @@ private:
     /// Updates class-to-module mappings from the current object tree.
     void updateClassModuleIds();
 
+    /// Reads the objects to attach when opening the project.
+    GtObjectList readProjectObjects();
+
     /**
      * @brief readProcessData
      * @return
@@ -393,6 +399,12 @@ private:
      */
     GtObjectList readModuleData();
 
+    /// Loads and records problems with module project state.
+    std::vector<std::unique_ptr<GtObject>> readProjectState();
+    const QStringList& projectStateErrors() const;
+    bool saveProjectState(const GtProject& source, bool duplicate,
+                          QDomElement& root, QDomDocument& doc);
+
     /**
      * @brief saveModuleData
      * @return success
@@ -400,10 +412,11 @@ private:
     bool saveModuleData();
 
     /**
-     * @brief saveProjectOverallData
-     * @return success
+     * @brief Runs the module save hooks and writes the project manifest.
+     * @return true on success.
      */
     bool saveProjectOverallData();
+    bool saveProjectOverallData(const GtProject* duplicateSource);
 
     /**
      * @brief externalize all objects. If internalizeOnSave flag is set to true
@@ -475,7 +488,8 @@ private:
      * Unresolved dependencies preserve the previously stored footprint entries.
      * @return Project-specific footprint
      */
-    GtFootprint createProjectFootprint() const;
+    GtFootprint createProjectFootprint(const QDomElement& manifest,
+                                       const GtProject& source) const;
 };
 
 namespace gt {

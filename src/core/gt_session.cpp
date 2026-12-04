@@ -42,27 +42,17 @@ GtSession::GtSession() : m_valid(false)
 
 }
 
+// Keep the existing member signature for binary compatibility.
 GtObjectList
+// cppcheck-suppress functionStatic
 GtSession::loadProjectData(GtProject* project)
 {
-    GtObjectList retval;
-
     if (!project)
     {
-        return retval;
+        return {};
     }
 
-    // module data
-    GtObjectList moduleData = project->readModuleData();
-    retval.append(moduleData);
-
-    // process data
-    retval.append(project->readProcessData());
-
-    // label data
-    retval.append(project->readLabelData(moduleData));
-
-    return retval;
+    return project->readProjectObjects();
 }
 
 bool

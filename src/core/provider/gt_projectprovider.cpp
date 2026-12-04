@@ -18,6 +18,9 @@
 #include "gt_xmlexpr.h"
 #include "gt_xmlutilities.h"
 #include "gt_processdata.h"
+#include "internal/gt_filesystem_p.h"
+#include "internal/gt_projectlayout.h"
+#include "internal/gt_projectstateio_p.h"
 
 #include <QFile>
 #include <QDir>
@@ -192,7 +195,7 @@ GtProjectProvider::duplicateProject(const QString& newId,
     retval->markOpen();
     // Save module packages before publishing the updated project.gtlab manifest.
     const bool saved =
-        retval->saveModuleData() && retval->saveProjectOverallData();
+        retval->saveModuleData() && retval->saveProjectOverallData(tmpProject);
     retval->markClosed();
 
     if (!saved)
@@ -212,12 +215,88 @@ GtProjectProvider::duplicateExistingProject(const QDir& projectPath,
                                             const QDir& newProjectPath,
                                             const QString& newProjectName)
 {
-    // exluding backups
-    auto status = gt::project::copyProjectData(projectPath, newProjectPath,
-                                               gt::project::ForceOverwrite);
-
-    if (status != gt::filesystem::CopyStatus::Success)
+    using namespace gt::filesystem;
+    constexpr auto entries =
+        QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
+    const auto relativeTarget =
+        projectPath.relativeFilePath(newProjectPath.absolutePath());
+    if (relativeTarget == QLatin1String(".") || relativeTarget.isEmpty())
     {
+        gtError() << tr("Cannot copy a project onto itself.");
+        return nullptr;
+    }
+    const QFileInfo originalManifest(
+        projectPath.filePath(GtProject::mainFilename()));
+    if (originalManifest.isSymLink() || originalManifest.isJunction())
+    {
+        gtError() << tr("Cannot copy a linked project manifest.");
+        return nullptr;
+    }
+    const auto manifest = GtProject::readProjectData(projectPath);
+    if (manifest.isNull())
+    {
+        gtError() << tr("Could not read the source project manifest.");
+        return nullptr;
+    }
+
+    const auto declarations =
+        gt::detail::readProjectStateDirectories(manifest.documentElement());
+    QStringList statePaths;
+    int flags = gt::project::ForceOverwrite;
+    if (declarations)
+    {
+        for (const auto& state : *declarations)
+        {
+            const auto& path = state.relativeDirectory;
+            const QDir target(newProjectPath.filePath(path));
+            if (!isSafeRelativeDirectory(projectPath, path) ||
+                !isSafeRelativeDirectory(newProjectPath, path) ||
+                (target.exists() && !target.isEmpty(entries)))
+            {
+                gtError()
+                    << tr("Cannot safely copy project state directory '%1'.")
+                           .arg(path);
+                return nullptr;
+            }
+            statePaths.append(path);
+        }
+        // Copy state separately so ordinary files keep their existing selection.
+        for (const auto& path : statePaths)
+        {
+            const QDir from(projectPath.filePath(path));
+            const QDir to(newProjectPath.filePath(path));
+            if (from.exists() &&
+                copyDir(from, to, Recursive | CompletePortableTree) !=
+                    CopyStatus::Success)
+            {
+                gtError() << tr("Could not copy project state directory '%1'.")
+                                 .arg(path);
+                return nullptr;
+            }
+        }
+    }
+    else
+    {
+        // With unknown ownership, preserve all files in an empty destination.
+        if (newProjectPath.exists() && !newProjectPath.isEmpty(entries))
+        {
+            gtError() << tr(
+                "Cannot copy unknown project state to a nonempty directory.");
+            return nullptr;
+        }
+        flags |= gt::project::detail::completeProjectCopy;
+    }
+
+    if (!QDir::isAbsolutePath(relativeTarget) &&
+        relativeTarget != QLatin1String("..") &&
+        !relativeTarget.startsWith(QLatin1String("../")))
+        statePaths.append(relativeTarget);
+    const auto status = gt::project::detail::copyProjectData(
+        projectPath, newProjectPath, flags, statePaths);
+    if (status != CopyStatus::Success)
+    {
+        gtError() << tr("Could not copy project from '%1' to '%2'.")
+                         .arg(projectPath.path(), newProjectPath.path());
         return nullptr;
     }
 

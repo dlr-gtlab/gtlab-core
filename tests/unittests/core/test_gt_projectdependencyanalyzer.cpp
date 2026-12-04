@@ -27,10 +27,12 @@
 #include "gt_processfactory.h"
 #include "gt_project.h"
 #include "gt_projectprovider.h"
+#include "gt_projectstateio.h"
 #include "gt_task.h"
 #include "gt_testhelper.h"
 #include "gt_versionnumber.h"
 #include "gt_xmlutilities.h"
+#include "internal/gt_projectstateio_p.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -861,6 +863,97 @@ TEST_F(ProjectFootprintTest, storedFootprintSurvivesProjectReload)
     // project reload.
     EXPECT_EQ(reloaded.classModuleId(QStringLiteral("GtObject")),
               QStringLiteral("ModuleA"));
+}
+
+TEST_F(ProjectFootprintTest, firstStateSaveIncludesOwnerAndDependencies)
+{
+    gt::detail::ScopedProjectStateIORegistry registry;
+    const auto owner = QStringLiteral("ModuleA");
+    const auto stateDir = QStringLiteral("module-state");
+    bool persist = false;
+    bool failLoad = false;
+    ASSERT_TRUE(m_app->loadSingleModule(
+        QString::fromUtf8(FOOTPRINT_SuccessfulOverride_PATH)));
+    ASSERT_TRUE(gt::registerProjectStateIO(
+        owner,
+        {stateDir,
+         [&](const GtProject&, const QDir&) -> gt::ProjectStateLoadResult {
+             if (failLoad) return {nullptr, QStringLiteral("Invalid state")};
+             return {};
+         },
+         [&](const GtProject&, const QDir& target) {
+             return !persist ||
+                    writeFile(target.filePath(QStringLiteral("state")), "data");
+         }}));
+    auto* project = createProject(QStringLiteral("FootprintState"));
+    ASSERT_NE(project, nullptr);
+
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    EXPECT_TRUE(footprintModuleIds(project).isEmpty());
+    persist = true;
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    EXPECT_EQ(footprintModuleIds(project),
+              (QStringList{owner, QStringLiteral("ModuleB")}));
+    EXPECT_TRUE(GtProjectDependencyAnalyzer(project)
+                    .directlyRequiredModuleIds()
+                    .contains(owner));
+
+    ASSERT_TRUE(gtDataModel->closeProject(project));
+    ASSERT_TRUE(replaceStoredFootprint(
+        project->path(),
+        QStringLiteral("<env-footprint><core-ver>2.1.0</core-ver><modules>"
+                       "<module><id>ModuleA</id><ver>4.5.6</ver></module>"
+                       "</modules></env-footprint>")));
+    failLoad = true;
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    const auto modules = GtFootprint{project->readFootprint()}.modules();
+    EXPECT_EQ(modules.value(owner).toString(), QStringLiteral("4.5.6"));
+    EXPECT_TRUE(modules.contains(QStringLiteral("ModuleB")));
+}
+
+TEST_F(ProjectFootprintTest, unavailableStateOwnerKeepsVersionsOnSaveAndSaveAs)
+{
+    const auto owner = QStringLiteral("ModuleA");
+    GtProject* project = nullptr;
+    {
+        gt::detail::ScopedProjectStateIORegistry registry;
+        ASSERT_TRUE(gt::registerProjectStateIO(
+            owner,
+            {QStringLiteral("module-state"),
+             [](const GtProject&, const QDir&) -> gt::ProjectStateLoadResult {
+                 return {};
+             },
+             [](const GtProject&, const QDir& target) {
+                 return writeFile(target.filePath(QStringLiteral("state")),
+                                  "data");
+             }}));
+        project = createProject(QStringLiteral("FootprintUnavailableState"));
+        ASSERT_NE(project, nullptr);
+        ASSERT_TRUE(gtDataModel->saveProject(project));
+        ASSERT_TRUE(gtDataModel->closeProject(project));
+    }
+
+    ASSERT_TRUE(replaceStoredFootprint(
+        project->path(),
+        QStringLiteral("<env-footprint><core-ver>2.1.0</core-ver><modules>"
+                       "<module><id>ModuleA</id><ver>4.5.6</ver></module>"
+                       "<module><id>OldDependency</id><ver>7.7.0</ver></module>"
+                       "</modules></env-footprint>")));
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+
+    const auto modules = GtFootprint{project->readFootprint()}.modules();
+    EXPECT_EQ(modules.value(owner).toString(), QStringLiteral("4.5.6"));
+    EXPECT_EQ(modules.value(QStringLiteral("OldDependency")).toString(),
+              QStringLiteral("7.7.0"));
+
+    GtProjectProvider provider(project);
+    std::unique_ptr<GtProject> duplicate(
+        provider.duplicateProject(QStringLiteral("FootprintStateCopy"),
+                                  gtTestHelper->newTempDir().absolutePath()));
+    ASSERT_NE(duplicate, nullptr);
+    EXPECT_EQ(GtFootprint{duplicate->readFootprint()}.modules(), modules);
 }
 
 TEST_F(ProjectFootprintTest, multipleUsedClassesFromOneModuleCreateSingleEntry)
