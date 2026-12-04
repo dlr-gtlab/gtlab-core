@@ -12,6 +12,8 @@
 #include "test_propertycontainerobject.h"
 
 #include <QVariant>
+#include <memory>
+#include <algorithm>
 
 #include "gt_propertystructcontainer.h"
 #include "gt_doubleproperty.h"
@@ -19,10 +21,74 @@
 #include "gt_xmlutilities.h"
 #include "gt_objectmementodiff.h"
 #include "gt_objectfactory.h"
+#include "gt_modeproperty.h"
+#include "gt_modetypeproperty.h"
+#include "gt_stringproperty.h"
+#include "gt_qtutilities.h"
 #include <QtConcurrent/QtConcurrent>
 
 
 #include "gt_object.h"
+
+/**
+ * A mode property with sub properties in each mode.
+ *
+ * The sub properties are members to keep them alive for the entire
+ * lifetime of the property.
+ */
+class TestValueModeProperty : public GtModeProperty
+{
+public:
+    TestValueModeProperty(const QString& id, const QString& name) :
+        GtModeProperty(id, name, QStringLiteral("")),
+        m_byNumber(QStringLiteral("by number"), QStringLiteral("by number")),
+        m_byText(QStringLiteral("by text"), QStringLiteral("by text")),
+        m_doubleValue(QStringLiteral("doubleValue"),
+                      QStringLiteral("double value")),
+        m_testName(QStringLiteral("testName"), QStringLiteral("test name"))
+    {
+        m_byNumber.registerSubProperty(m_doubleValue);
+        m_byText.registerSubProperty(m_testName);
+        registerSubProperty(m_byNumber);
+        registerSubProperty(m_byText);
+        m_testName.setOptional(true);
+    }
+
+private:
+    GtModeTypeProperty m_byNumber;
+    GtModeTypeProperty m_byText;
+    GtDoubleProperty m_doubleValue;
+    GtStringProperty m_testName;
+};
+
+/**
+ * A test object whose properties include a property struct container
+ * with a mode property member.
+ */
+class TestValueModeObject : public GtObject
+{
+    Q_OBJECT
+
+public:
+    // Q_INVOKABLE is required so that the meta object records the
+    // constructor and the factory can instantiate the class via
+    // QMetaObject::newInstance() during memento restore.
+    Q_INVOKABLE explicit TestValueModeObject(GtObject* parent = nullptr) :
+        GtObject(parent),
+        m_structContainer(QStringLiteral("structContainer"),
+                          QStringLiteral("Struct container"))
+    {
+        setObjectName(QStringLiteral("testValueModeObject"));
+
+        GtPropertyStructDefinition paramSet(QStringLiteral("parms"));
+        paramSet.defineMember(QStringLiteral("valueMode"),
+                              gt::makePropertyFactory<TestValueModeProperty>());
+        m_structContainer.registerAllowedType(paramSet);
+        registerPropertyStructContainer(m_structContainer);
+    }
+
+    GtPropertyStructContainer m_structContainer;
+};
 
 /// This is a test fixture
 class TestGtStructProperty : public ::testing::Test
@@ -755,3 +821,262 @@ TEST_F(TestGtStructProperty, checkPropagateElementRemoved)
 
     EXPECT_EQ(changed, true);
 }
+
+/**
+ * Regression test: values of properties nested below a struct entry's
+ * members (e.g. inside a GtModeProperty branch) used to be written to the
+ * memento/XML, but were not restored, because the memento import of struct
+ * entries only handled the top-level members. After a round trip, all nested
+ * sub-property values must be restored again.
+ */
+TEST_F(TestGtStructProperty, restoreMementoOfNestedContainers)
+{
+    if (!gtObjectFactory->knownClass(QStringLiteral("TestValueModeObject")))
+    {
+        gtObjectFactory->registerClass(TestValueModeObject::staticMetaObject,
+                                       QStringLiteral("UnitTest"));
+    }
+
+    TestValueModeObject object;
+    object.setFactory(gtObjectFactory);
+
+    // Entry using the mode "by text": the nested string value lives two
+    // levels below the struct entry (entry -> valueMode -> by text).
+    auto& entryByText = object.m_structContainer.newEntry(
+        QStringLiteral("parms"), QStringLiteral("entryByText"));
+    ASSERT_TRUE(entryByText.setMemberVal(QStringLiteral("valueMode"),
+                                         QStringLiteral("by text")));
+    auto* testName = qobject_cast<GtStringProperty*>(
+        entryByText.findProperty(QStringLiteral("testName")));
+    ASSERT_NE(testName, nullptr);
+    testName->setVal(QStringLiteral("restored text"));
+    // The non-selected mode branch of the same entry must retain its
+    // value, too.
+    ASSERT_TRUE(entryByText.setMemberVal(QStringLiteral("doubleValue"), 4.5));
+
+    // Entry using the mode "by number": the nested double value lives in
+    // the other branch of the mode property.
+    auto& entryByNumber = object.m_structContainer.newEntry(
+        QStringLiteral("parms"), QStringLiteral("entryByNumber"));
+    ASSERT_TRUE(entryByNumber.setMemberVal(QStringLiteral("valueMode"),
+                                           QStringLiteral("by number")));
+    auto* doubleValue = qobject_cast<GtDoubleProperty*>(
+        entryByNumber.findProperty(QStringLiteral("doubleValue")));
+    ASSERT_NE(doubleValue, nullptr);
+    doubleValue->setVal(3.25);
+    // The non-selected mode branch of the same entry must retain its
+    // value, too.
+    ASSERT_TRUE(entryByNumber.setMemberVal(QStringLiteral("testName"),
+                                           QStringLiteral("other text")));
+    // Activate the optional member so that the round trip must restore
+    // the active flag, too.
+    auto* activeTestName = qobject_cast<GtStringProperty*>(
+        entryByNumber.findProperty(QStringLiteral("testName")));
+    ASSERT_NE(activeTestName, nullptr);
+    activeTestName->setActive(true);
+
+    // Round trip through the XML representation, like a file save/load.
+    const QByteArray xml = object.toMemento().toByteArray();
+    // The write side must actually persist the nested values, otherwise
+    // the round trip below would pass vacuously.
+    EXPECT_TRUE(xml.contains("restored text"));
+    EXPECT_TRUE(xml.contains("3.25"));
+
+    const auto restored =
+        GtObjectMemento(xml).restore_unique<TestValueModeObject>(
+            gtObjectFactory);
+    ASSERT_NE(restored, nullptr);
+
+    ASSERT_EQ(restored->m_structContainer.size(), 2);
+
+    auto iterByText =
+        restored->m_structContainer.findEntry(QStringLiteral("entryByText"));
+    ASSERT_NE(iterByText, restored->m_structContainer.end());
+    EXPECT_EQ(iterByText->getMemberVal<QString>(QStringLiteral("valueMode")),
+              QStringLiteral("by text"));
+    auto* restoredTestName = qobject_cast<GtStringProperty*>(
+        iterByText->findProperty(QStringLiteral("testName")));
+    ASSERT_NE(restoredTestName, nullptr);
+    EXPECT_EQ(restoredTestName->getVal(), QStringLiteral("restored text"));
+    // The double value of the non-selected "by number" branch of the
+    // same entry was restored, too.
+    auto* restoredByNumberDouble = qobject_cast<GtDoubleProperty*>(
+        iterByText->findProperty(QStringLiteral("doubleValue")));
+    ASSERT_NE(restoredByNumberDouble, nullptr);
+    EXPECT_DOUBLE_EQ(restoredByNumberDouble->getVal(), 4.5);
+    // The member is optional and was never activated, so it must stay
+    // inactive after the round trip.
+    EXPECT_FALSE(restoredTestName->isActive());
+
+    auto iterByNumber =
+        restored->m_structContainer.findEntry(QStringLiteral("entryByNumber"));
+    ASSERT_NE(iterByNumber, restored->m_structContainer.end());
+    EXPECT_EQ(iterByNumber->getMemberVal<QString>(QStringLiteral("valueMode")),
+              QStringLiteral("by number"));
+    auto* restoredDoubleValue = qobject_cast<GtDoubleProperty*>(
+        iterByNumber->findProperty(QStringLiteral("doubleValue")));
+    ASSERT_NE(restoredDoubleValue, nullptr);
+    EXPECT_DOUBLE_EQ(restoredDoubleValue->getVal(), 3.25);
+    // The string value of the non-selected "by text" branch of the same
+    // entry was restored, too.
+    auto* restoredByTextTestName = qobject_cast<GtStringProperty*>(
+        iterByNumber->findProperty(QStringLiteral("testName")));
+    ASSERT_NE(restoredByTextTestName, nullptr);
+    EXPECT_EQ(restoredByTextTestName->getVal(), QStringLiteral("other text"));
+    // The optional member was activated in the source entry, so it must
+    // be active after the round trip, too.
+    EXPECT_TRUE(restoredByTextTestName->isActive());
+
+    // Merging into an object that already holds an entry with stale values
+    // exercises the in-place update branch of the same restore path.
+    TestValueModeObject target;
+    target.setFactory(gtObjectFactory);
+    auto& staleEntry = target.m_structContainer.newEntry(
+        QStringLiteral("parms"), QStringLiteral("entryByText"));
+    ASSERT_TRUE(staleEntry.setMemberVal(QStringLiteral("valueMode"),
+                                        QStringLiteral("by text")));
+    auto* staleTestName = qobject_cast<GtStringProperty*>(
+        staleEntry.findProperty(QStringLiteral("testName")));
+    ASSERT_NE(staleTestName, nullptr);
+    staleTestName->setVal(QStringLiteral("stale value"));
+    // Activate the stale member: the inactive flag of the source entry
+    // must override it during the merge.
+    staleTestName->setActive(true);
+
+    ASSERT_TRUE(GtObjectMemento(xml).mergeTo(target, *gtObjectFactory));
+
+    ASSERT_EQ(target.m_structContainer.size(), 2);
+    auto iterStale =
+        target.m_structContainer.findEntry(QStringLiteral("entryByText"));
+    ASSERT_NE(iterStale, target.m_structContainer.end());
+    auto* updatedTestName = qobject_cast<GtStringProperty*>(
+        iterStale->findProperty(QStringLiteral("testName")));
+    ASSERT_NE(updatedTestName, nullptr);
+    EXPECT_EQ(updatedTestName->getVal(), QStringLiteral("restored text"));
+    // The inactive flag of the source entry overrode the activated
+    // stale member of the target.
+    EXPECT_FALSE(updatedTestName->isActive());
+    auto* targetDoubleValue = qobject_cast<GtDoubleProperty*>(
+        target.m_structContainer.findEntry(QStringLiteral("entryByNumber"))
+            ->findProperty(QStringLiteral("doubleValue")));
+    ASSERT_NE(targetDoubleValue, nullptr);
+    EXPECT_DOUBLE_EQ(targetDoubleValue->getVal(), 3.25);
+}
+
+namespace
+{
+
+using PropertyData = GtObjectMemento::PropertyData;
+
+/**
+ * Recursively finds a property node in a memento's property tree by its
+ * name.
+ */
+PropertyData*
+findPropertyDataByName(PropertyData* node, const QString& name)
+{
+    if (node == nullptr)
+    {
+        return nullptr;
+    }
+
+    if (node->name == name)
+    {
+        return node;
+    }
+
+    for (auto& child : node->childProperties)
+    {
+        if (auto* found = findPropertyDataByName(&child, name))
+        {
+            return found;
+        }
+    }
+
+    return nullptr;
+}
+
+} // namespace
+
+/**
+ * A value that cannot be converted to the property's type must be skipped
+ * without aborting the restore of the remaining properties. The already
+ * existing value of the property is left unchanged, and the valid values
+ * that follow are still restored.
+ */
+TEST_F(TestGtStructProperty, restoreMementoSkipsInvalidValue)
+{
+    if (!gtObjectFactory->knownClass(QStringLiteral("TestValueModeObject")))
+    {
+        gtObjectFactory->registerClass(TestValueModeObject::staticMetaObject,
+                                       QStringLiteral("UnitTest"));
+    }
+
+    TestValueModeObject object;
+    object.setFactory(gtObjectFactory);
+
+    auto& entryByNumber = object.m_structContainer.newEntry(
+        QStringLiteral("parms"), QStringLiteral("entryByNumber"));
+    ASSERT_TRUE(entryByNumber.setMemberVal(QStringLiteral("valueMode"),
+                                           QStringLiteral("by number")));
+    auto* doubleValue = qobject_cast<GtDoubleProperty*>(
+        entryByNumber.findProperty(QStringLiteral("doubleValue")));
+    ASSERT_NE(doubleValue, nullptr);
+    doubleValue->setVal(3.25);
+    // A valid value in the SAME entry, serialized after the double value:
+    // it must be restored even though the double value fails.
+    ASSERT_TRUE(entryByNumber.setMemberVal(QStringLiteral("testName"),
+                                           QStringLiteral("restored text")));
+
+    // Corrupt the memento directly: the double value node of the
+    // "entryByNumber" entry gets a string it cannot be converted to.
+    GtObjectMemento memento = object.toMemento();
+    ASSERT_EQ(memento.propertyContainers.size(), 1);
+    PropertyData* entryByNumberNode = findPropertyDataByName(
+        &memento.propertyContainers[0], QStringLiteral("entryByNumber"));
+    ASSERT_NE(entryByNumberNode, nullptr);
+    PropertyData* doubleValueNode = findPropertyDataByName(
+        entryByNumberNode, QStringLiteral("doubleValue"));
+    ASSERT_NE(doubleValueNode, nullptr);
+    doubleValueNode->setData(QStringLiteral("not a double"));
+
+    // The target already holds an entry with a valid, but stale, double
+    // value. After the merge it must still hold that value, because the
+    // corrupted value must be skipped without aborting the whole restore.
+    TestValueModeObject target;
+    target.setFactory(gtObjectFactory);
+    auto& targetEntryByNumber = target.m_structContainer.newEntry(
+        QStringLiteral("parms"), QStringLiteral("entryByNumber"));
+    ASSERT_TRUE(targetEntryByNumber.setMemberVal(QStringLiteral("valueMode"),
+                                                 QStringLiteral("by number")));
+    auto* targetDoubleValue = qobject_cast<GtDoubleProperty*>(
+        targetEntryByNumber.findProperty(QStringLiteral("doubleValue")));
+    ASSERT_NE(targetDoubleValue, nullptr);
+    targetDoubleValue->setVal(777.0);
+    auto* targetTestName = qobject_cast<GtStringProperty*>(
+        targetEntryByNumber.findProperty(QStringLiteral("testName")));
+    ASSERT_NE(targetTestName, nullptr);
+    targetTestName->setVal(QStringLiteral("stale text"));
+
+    ASSERT_TRUE(memento.mergeTo(target, *gtObjectFactory));
+
+    ASSERT_EQ(target.m_structContainer.size(), 1);
+
+    // The corrupted value was skipped...
+    auto* unchangedDoubleValue = qobject_cast<GtDoubleProperty*>(
+        target.m_structContainer.findEntry(QStringLiteral("entryByNumber"))
+            ->findProperty(QStringLiteral("doubleValue")));
+    ASSERT_NE(unchangedDoubleValue, nullptr);
+    EXPECT_DOUBLE_EQ(unchangedDoubleValue->getVal(), 777.0);
+
+    // ...while the remaining (valid) properties of the SAME entry were
+    // still restored: testName is serialized after doubleValue, so a
+    // fail-fast restore would have skipped it.
+    auto* updatedTestName = qobject_cast<GtStringProperty*>(
+        target.m_structContainer.findEntry(QStringLiteral("entryByNumber"))
+            ->findProperty(QStringLiteral("testName")));
+    ASSERT_NE(updatedTestName, nullptr);
+    EXPECT_EQ(updatedTestName->getVal(), QStringLiteral("restored text"));
+}
+
+#include "test_gt_structproperty.moc"
