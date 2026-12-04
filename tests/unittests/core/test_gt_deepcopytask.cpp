@@ -7,6 +7,7 @@
 
 #include "gtest/gtest.h"
 
+#include <functional>
 #include <memory>
 #include <utility>
 
@@ -22,7 +23,60 @@
 #include "gt_taskanalysis.h"
 #include "gt_processdata.h"
 #include "gt_propertyconnection.h"
+#include "gt_finally.h"
 #include "gt_objectfactory.h"
+#include "gt_objectmemento.h"
+
+#include "gt_logdestfunctor.h"
+#include "gt_logging.h"
+
+namespace
+{
+class TaskWithRestoreCallback : public TestTaskWithProperty
+{
+public:
+    using Callback = std::function<void(GtTask&, bool)>;
+
+    explicit TaskWithRestoreCallback(const Callback& callback) :
+        m_callback(callback)
+    { }
+
+protected:
+    void onObjectDataMerged() override
+    {
+        TestTaskWithProperty::onObjectDataMerged();
+        m_callback(*this, propertyConnectionInitializationDeferred());
+    }
+
+private:
+    Callback m_callback;
+};
+
+class TaskRestoreCallbackFactory : public GtAbstractObjectFactory
+{
+public:
+    TaskWithRestoreCallback::Callback callback;
+
+    GtObject* newObject(const QString& className, GtObject* parent) override
+    {
+        if (className == GT_CLASSNAME(TestTaskWithProperty))
+        {
+            auto task = std::make_unique<TaskWithRestoreCallback>(callback);
+            if (!parent)
+            {
+                // Restore st1 into a default child and create st2 from scratch.
+                auto child =
+                    std::make_unique<TaskWithRestoreCallback>(callback);
+                child->setObjectName("st1");
+                child->setDefault(true);
+                task->appendChild(std::move(child));
+            }
+            return task.release();
+        }
+        return gtObjectFactory->newObject(className, parent);
+    }
+};
+} // namespace
 
 
 namespace
@@ -496,6 +550,72 @@ TEST_F(TestGtTaskPropertyConnections, deepCopyRoottask)
     EXPECT_EQ(roottask->findChildren<GtPropertyConnection*>().size(), 10);
 }
 
+
+TEST_F(TestGtTaskPropertyConnections, deepCopyDeferralIsLocalToRestoredObjects)
+{
+    ASSERT_TRUE(gt::process::cleanupPropertyConnections(*roottask));
+    const auto normalMemento = roottask->toMemento();
+    ASSERT_TRUE(subtask1->appendChild(con4));
+
+    TaskRestoreCallbackFactory factory;
+    ASSERT_TRUE(factory.registerClass(TestTaskWithProperty::staticMetaObject,
+                                      QStringLiteral("UnitTest")));
+    bool nestedTaskRestored = false;
+    factory.callback = [&](GtTask& task, bool deferred) {
+        EXPECT_TRUE(deferred);
+        if (task.objectName() != subtask1->objectName())
+        {
+            return;
+        }
+
+        nestedTaskRestored = true;
+        task.setUserHidden(true);
+        auto* pending = task.findDirectChild<GtPropertyConnection*>("con4");
+        ASSERT_NE(pending, nullptr);
+        EXPECT_FALSE(pending->isConnected());
+
+        auto normalTask = normalMemento.toObject(*gtObjectFactory);
+        ASSERT_NE(normalTask, nullptr);
+        auto* connected =
+            normalTask->findDirectChild<GtPropertyConnection*>("con4");
+        ASSERT_NE(connected, nullptr);
+        EXPECT_TRUE(connected->isConnected());
+    };
+    QStringList errors;
+    auto& logger = gt::log::Logger::instance();
+    auto captureErrors = gt::log::makeFunctorDestination(
+        [&errors](const std::string& message, gt::log::Level level,
+                  const gt::log::Details&) {
+            if (level >= gt::log::ErrorLevel)
+            {
+                errors.append(QString::fromStdString(message));
+            }
+        });
+    ASSERT_TRUE(
+        logger.addDestination("task-copy-errors", std::move(captureErrors)));
+    const auto previousLogLevel = logger.loggingLevel();
+    const auto restoreLogging = gt::finally([&] {
+        logger.removeDestination("task-copy-errors");
+        logger.setLoggingLevel(previousLogLevel);
+    });
+    logger.setLoggingLevel(gt::log::ErrorLevel);
+
+    roottask->setFactory(&factory);
+    auto copy = gt::process::deepCopyTask(*roottask);
+    roottask->setFactory(gtObjectFactory);
+
+    ASSERT_NE(copy, nullptr);
+    EXPECT_TRUE(errors.isEmpty()) << errors.join('\n').toStdString();
+    EXPECT_TRUE(nestedTaskRestored);
+    auto* nestedCopy = copy->findDirectChild<GtTask*>(subtask1->objectName());
+    ASSERT_NE(nestedCopy, nullptr);
+    EXPECT_TRUE(nestedCopy->isUserHidden());
+    EXPECT_FALSE(
+        nestedCopy->objectFlags().testFlag(GtObject::DeferPropertyConnections));
+    auto* connection = copy->findChild<GtPropertyConnection*>("con4");
+    ASSERT_NE(connection, nullptr);
+    EXPECT_TRUE(connection->isConnected());
+}
 
 TEST_F(TestGtTaskPropertyConnections, deepCopySubtask1)
 {
