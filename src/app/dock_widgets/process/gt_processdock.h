@@ -15,8 +15,10 @@
 #include "gt_command.h"
 #include "gt_taskgroup.h"
 
+#include <QModelIndex>
 #include <QPointer>
-#include <QPersistentModelIndex>
+
+#include <memory>
 
 class QPushButton;
 class QMenu;
@@ -34,6 +36,8 @@ class GtPropertyConnection;
 class GtRelativeObjectLinkProperty;
 class GtCoreProcessExecutor;
 class GtState;
+class QStackedWidget;
+class QTabBar;
 
 /**
  * @brief The GtProcessDock class
@@ -51,6 +55,9 @@ public:
     /** Returns the recommended dock widget area in main windows.
         @return dock widget area */
     Qt::DockWidgetArea getDockWidgetArea() override;
+
+    /** Initializes module-contributed pages after modules have been started. */
+    void initAfterStartup() override;
 
     /**
      * @brief mapToSource
@@ -134,38 +141,42 @@ protected:
 
 private:
     /**
-     * @brief pasteElement
-     * @param obj
-     * @param parent
+     * @brief Pastes a copied process object under the selected parent.
+     * @param obj Object to paste.
+     * @param parent Parent receiving the object.
      */
     bool pasteElement(std::unique_ptr<GtObject> obj, GtObject* parent);
 
+    QTabBar* m_pageSelection{nullptr};
+    QStackedWidget* m_pageStack{nullptr};
+    bool m_pagesInitialized{false};
+
     /// Combobox for task group selection
-    QComboBox* m_taskGroupSelection;
+    QComboBox* m_taskGroupSelection{nullptr};
 
     /// Button to run selected process
-    QPushButton* m_runButton;
+    QPushButton* m_runButton{nullptr};
 
     /// Button to add a new element to process control environment
-    QPushButton* m_addElementButton;
+    QPushButton* m_addElementButton{nullptr};
 
     /// Button to open the process queue
-    QPushButton* m_processQueueButton;
+    QPushButton* m_processQueueButton{nullptr};
 
     /// Tree view
-    GtProcessView* m_view;
+    GtProcessView* m_view{nullptr};
 
     /// model
-    GtProcessComponentModel* m_model;
+    GtProcessComponentModel* m_model{nullptr};
 
     /// model
-    GtTaskGroupModel* m_taskGroupModel;
+    GtTaskGroupModel* m_taskGroupModel{nullptr};
 
     /// model
     QPointer<GtTreeFilterModel> m_filterModel;
 
     /// Search widget
-    GtSearchWidget* m_search;
+    GtSearchWidget* m_search{nullptr};
 
     /// Pointer to selected task group of current project
     QPointer<GtTaskGroup> m_taskGroup;
@@ -180,13 +191,13 @@ private:
     GtCommand m_command{};
 
     /// Expanded item UUIDs
-    GtState* m_expandedItemUuidsState;
+    GtState* m_expandedItemUuidsState{nullptr};
 
     /// Scope of the last selected task group
-    GtState* m_lastTaskGroupScopeState;
+    GtState* m_lastTaskGroupScopeState{nullptr};
 
     /// ID of the last selected task group
-    GtState* m_lastTaskGroupIdState;
+    GtState* m_lastTaskGroupIdState{nullptr};
 
     /**
      * @brief Determines the current Task Group from the process data and
@@ -200,27 +211,26 @@ private:
      */
     void setCurrentProcess(GtTask* process = nullptr);
 
-    /**
-     * @brief addEmptyTaskToRoot
-     */
-    void addEmptyTaskToRoot();
-
+    /** Adds an empty task to the given root object. */
     void addEmptyTask(GtObject* root);
 
     /**
-     * @brief addCalculator
+     * @brief Opens the calculator wizard and adds the result to the parent.
+     * @param parentObj Task that receives the new calculator.
      */
-    void addCalculator();
+    void addCalculator(GtObject* parentObj);
 
     /**
-     * @brief Opens task wizard to select new task.
+     * @brief Opens the task wizard and adds the result to the parent.
+     * @param parentObj Task or task group that receives the new task.
      */
-    void addTask();
+    void addTask(GtObject* parentObj);
 
     /**
-     * @brief Opens task wizard to select new task to be added as root.
+     * @brief Opens the task wizard and adds the result to the task group.
+     * @param root Task group that receives the root task.
      */
-    void addRootTask();
+    void addRootTask(GtTaskGroup* root);
 
     /**
      * @brief addTaskToParent
@@ -256,12 +266,11 @@ private:
     void updateLastUsedElementList(const QString& str);
 
     /**
-     * @brief Generates menu based on list of last used process elements.
+     * @brief Generates a menu of recently used process elements.
      * @param menu Parent menu.
-     * @param isRoot Identifier whether element menu should be generated for a
-     * root component.
+     * @param insertionTarget Object that receives the selected element.
      */
-    void generateLastUsedElementMenu(QMenu* menu, bool isRoot);
+    void generateLastUsedElementMenu(QMenu* menu, GtObject* insertionTarget);
 
     /**
      * @brief deleteProcessComponent
@@ -280,14 +289,14 @@ private:
      * menus
      * @param menu Menu to fill
      */
-    void makeAddMenu(QMenu& menu);
+    void makeAddMenu(QMenu& menu, GtObject* selectedComponent = nullptr);
 
     /**
      * @brief Creates the context menu based on the current selection and
      * the index provided.
      * @param srcIndex Index to create context menu on
      */
-    void customContextMenu(QModelIndex const& srcIndex);
+    void customContextMenu(const QModelIndex& srcIndex);
 
     /**
      * @brief Creates the default context menu (i.e. when no valid index was
@@ -299,7 +308,8 @@ private:
      * @brief processContextMenu
      * @param obj
      */
-    void processContextMenu(GtProcessComponent& obj, const QModelIndex& index, bool isTask);
+    void processContextMenu(GtProcessComponent& obj, const QModelIndex& index,
+                            bool isTask);
 
     /**
      * @brief multiSelectionContextMenu
@@ -500,10 +510,11 @@ private slots:
     void onTaskDataChanged(GtObject* obj);
 
     /**
-     * @brief Called after action was triggered.
-     * @param obj Triggered aciton
+     * @brief Adds the selected recently used process element.
+     * @param obj Triggered action.
+     * @param insertionTarget Object that receives the new element.
      */
-    void actionTriggered(QObject* obj);
+    void actionTriggered(QObject* obj, GtObject* insertionTarget);
 
     /**
      * @brief Handles executor change

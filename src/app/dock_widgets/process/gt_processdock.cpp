@@ -8,24 +8,14 @@
  *  Tel.: +49 2203 601 2907
  */
 
-#include <algorithm>
-#include <iterator>
-
-#include <QVBoxLayout>
-#include <QPushButton>
-#include <QComboBox>
-#include <QMimeData>
-#include <QApplication>
-#include <QClipboard>
-#include <QMessageBox>
-#include <QLineEdit>
-#include <QInputDialog>
-
-#include <utility>
-
-#include "gt_algorithms.h"
+#include "gt_processdock.h"
 #include "gt_mainwin.h"
 #include "gt_processview.h"
+#include "gt_taskgroupmodel.h"
+#include "gt_taskgrouprenamedialog.h"
+
+#include "gt_processdockextensionhost.h"
+#include "gt_algorithms.h"
 #include "gt_datamodel.h"
 #include "gt_project.h"
 #include "gt_processdata.h"
@@ -60,13 +50,31 @@
 #include "gt_icons.h"
 #include "gt_utilities.h"
 #include "gt_guiutilities.h"
-#include "gt_taskgroupmodel.h"
 #include "gt_statehandler.h"
 #include "gt_state.h"
-#include "gt_processdock.h"
-#include "gt_taskgrouprenamedialog.h"
 #include "gt_deepcopytask.h"
 #include "gt_pasteprocesselement.h"
+
+#include "gt_logging.h"
+
+#include <QApplication>
+#include <QClipboard>
+#include <QComboBox>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QPointer>
+#include <QPushButton>
+#include <QSet>
+#include <QStackedWidget>
+#include <QTabBar>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <iterator>
+#include <memory>
+#include <utility>
 
 using namespace gt::gui;
 
@@ -80,20 +88,14 @@ inline bool useExtendedProcessExecutor()
 
 } // namespace
 
-GtProcessDock::GtProcessDock() :
-    m_model(nullptr),
-    m_filterModel(nullptr),
-    m_taskGroup(nullptr),
-    m_currentProcess(nullptr),
-    m_project(nullptr),
-    m_expandedItemUuidsState(nullptr),
-    m_lastTaskGroupScopeState(nullptr),
-    m_lastTaskGroupIdState(nullptr)
+GtProcessDock::GtProcessDock()
 {
     setObjectName(tr("Processes/Calculators"));
 
     auto widget = new QWidget(this);
     setWidget(widget);
+
+    auto processPage = new QWidget;
 
     auto frame = new QFrame;
     auto frameLayout = new QVBoxLayout;
@@ -200,7 +202,26 @@ GtProcessDock::GtProcessDock() :
 
     layout->addWidget(frame);
 
-    widget->setLayout(layout);
+    processPage->setLayout(layout);
+
+    m_pageSelection = new QTabBar(widget);
+    m_pageSelection->setObjectName(QStringLiteral("processDockPageSelection"));
+    m_pageSelection->setExpanding(false);
+    m_pageSelection->setUsesScrollButtons(true);
+    m_pageSelection->setTabData(
+        m_pageSelection->addTab(gt::gui::icon::process(), tr("Processes")),
+        QStringLiteral("processes"));
+    m_pageSelection->hide();
+
+    m_pageStack = new QStackedWidget(widget);
+    m_pageStack->setObjectName(QStringLiteral("processDockPages"));
+    m_pageStack->addWidget(processPage);
+
+    auto* dockLayout = new QVBoxLayout(widget);
+    dockLayout->setContentsMargins(0, 0, 0, 0);
+    dockLayout->setSpacing(0);
+    dockLayout->addWidget(m_pageSelection);
+    dockLayout->addWidget(m_pageStack);
 
     m_model = new GtProcessComponentModel(this);
     m_filterModel = new GtProcessFilterModel(m_model);
@@ -327,6 +348,21 @@ Qt::DockWidgetArea
 GtProcessDock::getDockWidgetArea()
 {
     return Qt::RightDockWidgetArea;
+}
+
+void
+GtProcessDock::initAfterStartup()
+{
+    GtDockWidget::initAfterStartup();
+
+    if (m_pagesInitialized)
+    {
+        return;
+    }
+    m_pagesInitialized = true;
+
+    gt::gui::detail::initializeProcessDockPages(m_pageStack, m_pageSelection,
+                                                this);
 }
 
 void
@@ -556,12 +592,6 @@ GtProcessDock::resetTaskGroupModel()
 }
 
 void
-GtProcessDock::addEmptyTaskToRoot()
-{
-    addEmptyTask(m_taskGroup);
-}
-
-void
 GtProcessDock::addEmptyTask(GtObject* root)
 {
     if (!root) return;
@@ -618,34 +648,26 @@ GtProcessDock::componentByModelIndex(const QModelIndex &index)
 }
 
 void
-GtProcessDock::addCalculator()
+GtProcessDock::addCalculator(GtObject* parentObj)
 {
-    QModelIndex srcIndex = mapToSource(m_view->currentIndex());
-
-    if (!srcIndex.isValid())
+    if (!parentObj || !qobject_cast<GtTask*>(parentObj))
     {
         return;
     }
 
-    GtObject* obj = gtDataModel->objectFromIndex(srcIndex);
-
-    if (!obj)
-    {
-        return;
-    }
-
-    auto project = obj->findParent<GtProject*>();
-
+    QPointer<GtObject> guardedParent{parentObj};
+    QPointer<GtProject> project{parentObj->findParent<GtProject*>()};
     if (!project)
     {
         return;
     }
 
     GtCalculatorProvider provider;
-    GtProcessWizard wizard(project, &provider, this);
+    GtProcessWizard wizard(project.data(), &provider, this);
     wizard.resize(560, 500);
 
-    if (!wizard.exec())
+    if (!wizard.exec() || guardedParent.isNull() || !project ||
+        project != gtApp->currentProject())
     {
         return;
     }
@@ -669,7 +691,8 @@ GtProcessDock::addCalculator()
 
     updateLastUsedElementList(newObj->metaObject()->className());
 
-    QModelIndex newIndex = gtDataModel->appendChild(std::move(newObj), obj);
+    QModelIndex newIndex =
+        gtDataModel->appendChild(std::move(newObj), guardedParent.data());
 
     QModelIndex index = mapFromSource(newIndex);
 
@@ -680,11 +703,11 @@ GtProcessDock::addCalculator()
 
     m_view->setFocus();
 
-    QModelIndex tmpIndex = m_filterModel->index(index.row(), 1,
-                           index.parent());
+    QModelIndex tmpIndex = m_filterModel->index(index.row(), 1, index.parent());
     QItemSelection itemSel(index, tmpIndex);
 
-    m_view->expand(m_view->currentIndex());
+    m_view->expand(
+        mapFromSource(gtDataModel->indexFromObject(guardedParent.data())));
     m_view->scrollTo(index);
     m_view->selectionModel()->select(itemSel,
                                      QItemSelectionModel::ClearAndSelect);
@@ -692,42 +715,27 @@ GtProcessDock::addCalculator()
 }
 
 void
-GtProcessDock::addTask()
+GtProcessDock::addTask(GtObject* parentObj)
 {
-    GtObject* parentObj = nullptr;
-
-    if (!m_view->currentIndex().isValid())
-    {
-        parentObj = m_taskGroup;
-    }
-    else
-    {
-        // add task to other task
-        QModelIndex srcIndex = mapToSource(m_view->currentIndex());
-
-        if (!srcIndex.isValid()) return;
-
-        parentObj = gtDataModel->objectFromIndex(srcIndex);
-    }
-
     addTaskToParent(parentObj);
 }
 
 void
-GtProcessDock::addRootTask()
+GtProcessDock::addRootTask(GtTaskGroup* root)
 {
-    addTaskToParent(m_taskGroup);
+    addTaskToParent(root);
 }
 
 void
 GtProcessDock::addTaskToParent(GtObject* parentObj)
 {
-    if (!m_taskGroup) return;
+    if (!parentObj)
+    {
+        return;
+    }
 
-    if (!parentObj) return;
-
-    auto project = m_taskGroup->findParent<GtProject*>();
-
+    QPointer<GtObject> guardedParent{parentObj};
+    QPointer<GtProject> project{parentObj->findParent<GtProject*>()};
     if (!project)
     {
         gtError() << "project == nullptr";
@@ -735,10 +743,14 @@ GtProcessDock::addTaskToParent(GtObject* parentObj)
     }
 
     GtTaskProvider provider;
-    GtProcessWizard wizard(project, &provider, this);
+    GtProcessWizard wizard(project.data(), &provider, this);
     wizard.resize(560, 500);
 
-    if (!wizard.exec()) return;
+    if (!wizard.exec() || guardedParent.isNull() || !project ||
+        project != gtApp->currentProject())
+    {
+        return;
+    }
 
     GtObjectMemento memento = provider.componentData();
 
@@ -748,16 +760,17 @@ GtProcessDock::addTaskToParent(GtObject* parentObj)
 
     if (!newObj) return;
 
-    QString taskId = gt::makeUniqueName(newObj->objectName(), parentObj);
+    QString taskId =
+        gt::makeUniqueName(newObj->objectName(), guardedParent.data());
     newObj->setObjectName(taskId);
 
-    gtDebug().verbose() << tr("Task appended! (%1)").arg(
-                               newObj->metaObject()->className());
+    gtDebug().verbose()
+        << tr("Task appended! (%1)").arg(newObj->metaObject()->className());
 
     updateLastUsedElementList(newObj->metaObject()->className());
 
     QModelIndex newIndex =
-        gtDataModel->appendChild(std::move(newObj), parentObj);
+        gtDataModel->appendChild(std::move(newObj), guardedParent.data());
 
     QModelIndex index = mapFromSource(newIndex);
 
@@ -765,11 +778,11 @@ GtProcessDock::addTaskToParent(GtObject* parentObj)
 
     m_view->setFocus();
 
-    QModelIndex tmpIndex = m_filterModel->index(index.row(), 1,
-                           index.parent());
+    QModelIndex tmpIndex = m_filterModel->index(index.row(), 1, index.parent());
     QItemSelection itemSel(index, tmpIndex);
 
-    m_view->expand(m_view->currentIndex());
+    m_view->expand(
+        mapFromSource(gtDataModel->indexFromObject(guardedParent.data())));
     m_view->scrollTo(index);
     m_view->selectionModel()->select(itemSel,
                                      QItemSelectionModel::ClearAndSelect);
@@ -872,7 +885,7 @@ GtProcessDock::updateRunButton()
 
     const QString& str = m_currentProcess->objectName();
 
-    GtTask* current = gt::currentProcessExecutor().currentRunningTask();
+    const GtTask* current = gt::currentProcessExecutor().currentRunningTask();
 
     // no task is running
     if (!current)
@@ -1101,51 +1114,68 @@ GtProcessDock::addElement()
 }
 
 void
-GtProcessDock::makeAddMenu(QMenu& menu)
+GtProcessDock::makeAddMenu(QMenu& menu, GtObject* selectedComponent)
 {
-    QModelIndex srcIdx = mapToSource(m_view->currentIndex());
+    const QModelIndex srcIdx = mapToSource(m_view->currentIndex());
+    GtObject* selectedObject =
+        srcIdx.isValid() ? gtDataModel->objectFromIndex(srcIdx) : nullptr;
 
-    GtObject* obj = srcIdx.isValid() ?
-                        gtDataModel->objectFromIndex(srcIdx) : nullptr;
+    // Snapshot the insertion context because a context click may differ from
+    // the current selection while the menu is open.
+    GtObject* context = selectedComponent ? selectedComponent : selectedObject;
+    const QPointer<GtObject> insertionTarget{
+        qobject_cast<GtTask*>(context) ? context : m_taskGroup.data()};
+    const QPointer<GtTaskGroup> rootTarget = m_taskGroup;
 
-    // add empty task action
-    auto addEmptyTask = std::bind(&GtProcessDock::addEmptyTaskToRoot, this);
-    auto addemptytask = gt::gui::makeAction(tr("Empty Root Task"), addEmptyTask)
-                            .setIcon(gt::gui::icon::processAdd());
-
-    auto addCalculator = std::bind(&GtProcessDock::addCalculator, this);
-    auto addcalc = gt::gui::makeAction(tr("New Calculator..."), addCalculator)
-                       .setIcon(gt::gui::icon::calculator());
-
-    auto addTask = std::bind(&GtProcessDock::addTask, this);
-    auto addtask = gt::gui::makeAction(tr("New Task..."), addTask)
-                       .setIcon(gt::gui::icon::processAdd());
-
-    auto addRootTask = std::bind(&GtProcessDock::addRootTask, this);
-    auto addroottask = gt::gui::makeAction(tr("New Root Task..."), addRootTask)
-                       .setIcon(gt::gui::icon::processAdd());
-
-    gt::gui::addToMenu(addemptytask, menu, obj);
+    auto addEmptyRootTask = [this, rootTarget](GtObject*) {
+        if (rootTarget)
+        {
+            addEmptyTask(rootTarget.data());
+        }
+    };
+    auto addemptytask =
+        gt::gui::makeAction(tr("Empty Root Task"), addEmptyRootTask)
+            .setIcon(gt::gui::icon::processAdd());
+    gt::gui::addToMenu(addemptytask, menu, nullptr);
 
     menu.addSeparator();
 
-    // add calculator action
-    if (obj && qobject_cast<GtTask*>(obj))
+    if (qobject_cast<GtTask*>(insertionTarget.data()))
     {
-        gt::gui::addToMenu(addcalc, menu, obj);
-        gt::gui::addToMenu(addroottask, menu, obj);
+        auto addCalculatorCallback = [this, insertionTarget](GtObject*) {
+            this->addCalculator(insertionTarget.data());
+        };
+        auto addcalc =
+            gt::gui::makeAction(tr("New Calculator..."), addCalculatorCallback)
+                .setIcon(gt::gui::icon::calculator());
+        gt::gui::addToMenu(addcalc, menu, nullptr);
+
+        auto addRootTaskCallback = [this, rootTarget](GtObject*) {
+            this->addRootTask(rootTarget.data());
+        };
+        auto addroottask =
+            gt::gui::makeAction(tr("New Root Task..."), addRootTaskCallback)
+                .setIcon(gt::gui::icon::processAdd());
+        gt::gui::addToMenu(addroottask, menu, nullptr);
     }
-    // only add task if obj is not a calc
-    if (!obj || qobject_cast<GtTask*>(obj))
+
+    if (insertionTarget)
     {
-        gt::gui::addToMenu(addtask, menu, obj);
+        auto addTaskCallback = [this, insertionTarget](GtObject*) {
+            this->addTask(insertionTarget.data());
+        };
+        auto addtask = gt::gui::makeAction(tr("New Task..."), addTaskCallback)
+                           .setIcon(gt::gui::icon::processAdd());
+        gt::gui::addToMenu(addtask, menu, nullptr);
     }
 
     if (!gtApp->settings()->lastProcessElements().isEmpty())
     {
         menu.addSeparator();
-        generateLastUsedElementMenu(&menu, !srcIdx.isValid());
+        generateLastUsedElementMenu(&menu, insertionTarget.data());
     }
+
+    gt::gui::detail::addProcessDockAddActions(menu, insertionTarget.data());
 }
 
 void
@@ -1206,7 +1236,7 @@ makePasteAction(GtProcessDock* dock, GtObject* obj, bool allowCalculator = false
         }
 
         auto* clipboard = QApplication::clipboard();
-        auto const* mimeData = clipboard->mimeData();
+        const auto* mimeData = clipboard->mimeData();
 
         if (mimeData && mimeData->hasFormat(GT_CLASSNAME(GtObject)))
         {
@@ -1272,7 +1302,7 @@ GtProcessDock::processContextMenu(GtProcessComponent& obj,
     bool isRootTask = isTask && qobject_cast<GtTaskGroup*>(obj.parent());
     if (isRootTask)
     {
-        auto const doRun = [this](auto ID){
+        const auto doRun = [this](auto ID) {
             if (gt::processExecutorManager().setCurrentExecutor(ID))
             {
                 runProcess();
@@ -1329,7 +1359,7 @@ GtProcessDock::processContextMenu(GtProcessComponent& obj,
         QMenu* addMenu = menu.addMenu(gt::gui::icon::add(), tr("Add..."));
         addMenu->setEnabled(isReady);
 
-        makeAddMenu(*addMenu);
+        makeAddMenu(*addMenu, &obj);
 
         menu.addSeparator();
     }
@@ -1416,11 +1446,13 @@ GtProcessDock::processContextMenu(GtProcessComponent& obj,
 
     gt::gui::addToMenu(delete_, menu, &obj);
 
+    gt::gui::detail::addProcessDockContextActions(menu, &obj);
+
     menu.exec(QCursor::pos());
 }
 
 void
-GtProcessDock::multiSelectionContextMenu(QList<QModelIndex> const& indexList)
+GtProcessDock::multiSelectionContextMenu(const QList<QModelIndex>& indexList)
 {
 
     QMenu menu(this);
@@ -2231,9 +2263,16 @@ GtProcessDock::onTaskDataChanged(GtObject* obj)
 }
 
 void
-GtProcessDock::actionTriggered(QObject* obj)
+GtProcessDock::actionTriggered(QObject* obj, GtObject* insertionTarget)
 {
-    if (!gtApp->currentProject())
+    QPointer<GtObject> guardedTarget{insertionTarget};
+    if (!gtApp->currentProject() || !guardedTarget)
+    {
+        return;
+    }
+
+    QPointer<GtProject> project{guardedTarget->findParent<GtProject*>()};
+    if (!project || project != gtApp->currentProject())
     {
         return;
     }
@@ -2279,10 +2318,11 @@ GtProcessDock::actionTriggered(QObject* obj)
         task->setFactory(gtProcessFactory);
 
         GtTaskProvider provider(task);
-        GtProcessWizard wizard(gtApp->currentProject(), &provider, this);
+        GtProcessWizard wizard(project.data(), &provider, this);
         wizard.setWindowTitle(tr("Config ") + taskData->id);
 
-        if (!wizard.exec())
+        if (!wizard.exec() || !guardedTarget || !project ||
+            project != gtApp->currentProject())
         {
             delete task;
             return;
@@ -2298,24 +2338,7 @@ GtProcessDock::actionTriggered(QObject* obj)
 
         task->fromMemento(memento);
 
-        QModelIndex srcIndex = mapToSource(m_view->currentIndex());
-
-        GtObject* parentObj = nullptr;
-
-        if (srcIndex.isValid())
-        {
-            parentObj = gtDataModel->objectFromIndex(srcIndex);
-        }
-        else
-        {
-            parentObj = m_taskGroup;
-        }
-
-        if (!parentObj)
-        {
-            delete task;
-            return;
-        }
+        GtObject* parentObj = guardedTarget.data();
 
         updateLastUsedElementList(task->metaObject()->className());
 
@@ -2330,11 +2353,12 @@ GtProcessDock::actionTriggered(QObject* obj)
 
         m_view->setFocus();
 
-        QModelIndex tmpIndex = m_filterModel->index(index.row(), 1,
-                               index.parent());
+        QModelIndex tmpIndex =
+            m_filterModel->index(index.row(), 1, index.parent());
         QItemSelection itemSel(index, tmpIndex);
 
-        m_view->expand(m_view->currentIndex());
+        m_view->expand(
+            mapFromSource(gtDataModel->indexFromObject(guardedTarget.data())));
         m_view->scrollTo(index);
         m_view->selectionModel()->select(itemSel,
                                          QItemSelectionModel::ClearAndSelect);
@@ -2343,16 +2367,8 @@ GtProcessDock::actionTriggered(QObject* obj)
     }
     else if (gtCalculatorFactory->calculatorDataExists(className))
     {
-        QModelIndex srcIndex = mapToSource(m_view->currentIndex());
-
-        if (!srcIndex.isValid())
-        {
-            return;
-        }
-
-        GtObject* currentObj = gtDataModel->objectFromIndex(srcIndex);
-
-        if (!currentObj)
+        GtObject* currentObj = guardedTarget.data();
+        if (!qobject_cast<GtTask*>(currentObj))
         {
             return;
         }
@@ -2383,10 +2399,11 @@ GtProcessDock::actionTriggered(QObject* obj)
         calc->setFactory(gtProcessFactory);
 
         GtCalculatorProvider provider(calc);
-        GtProcessWizard wizard(gtApp->currentProject(), &provider, this);
+        GtProcessWizard wizard(project.data(), &provider, this);
         wizard.setWindowTitle(tr("Config ") + calcData->id);
 
-        if (!wizard.exec())
+        if (!wizard.exec() || !guardedTarget || !project ||
+            project != gtApp->currentProject())
         {
             delete calc;
             return;
@@ -2404,7 +2421,8 @@ GtProcessDock::actionTriggered(QObject* obj)
 
         updateLastUsedElementList(newObj->metaObject()->className());
 
-        QModelIndex newIndex = gtDataModel->appendChild(calc, currentObj);
+        QModelIndex newIndex =
+            gtDataModel->appendChild(calc, guardedTarget.data());
 
         QModelIndex index = mapFromSource(newIndex);
 
@@ -2581,7 +2599,7 @@ GtProcessDock::addNewCustomTaskGroup()
         return;
     }
 
-    GtTaskGroup* newGroup = m_project->processData()->createNewTaskGroup(
+    const GtTaskGroup* newGroup = m_project->processData()->createNewTaskGroup(
         groupName, GtTaskGroup::CUSTOM);
 
     if (!newGroup)
@@ -2719,7 +2737,8 @@ GtProcessDock::updateLastUsedElementList(const QString& str)
 }
 
 void
-GtProcessDock::generateLastUsedElementMenu(QMenu* menu, bool isRoot)
+GtProcessDock::generateLastUsedElementMenu(QMenu* menu,
+                                           GtObject* insertionTarget)
 {
     if (!menu)
     {
@@ -2749,11 +2768,27 @@ GtProcessDock::generateLastUsedElementMenu(QMenu* menu, bool isRoot)
                 {
                     QAction* act = menu->addAction(taskData->id);
                     act->setData(entry);
+                    if (insertionTarget)
+                    {
+                        QObject::connect(insertionTarget, &QObject::destroyed,
+                                         act,
+                                         [act]() { act->setEnabled(false); });
+                    }
+                    else
+                    {
+                        act->setEnabled(false);
+                    }
 
                     disconnect(act, &QAction::triggered, nullptr, nullptr);
-                    connect(act, &QAction::triggered, this, [this, act](bool) {
-                        actionTriggered(act);
-                    });
+                    connect(
+                        act, &QAction::triggered, this,
+                        [this, act,
+                         target = QPointer<GtObject>{insertionTarget}](bool) {
+                            if (target)
+                            {
+                                actionTriggered(act, target.data());
+                            }
+                        });
 
                     count++;
 
@@ -2766,8 +2801,8 @@ GtProcessDock::generateLastUsedElementMenu(QMenu* menu, bool isRoot)
                     {
                         QIcon icn;
 
-                        GtObjectUI* oui = gtApp->defaultObjectUI(
-                                    taskData->metaData().className());
+                        const GtObjectUI* oui = gtApp->defaultObjectUI(
+                            taskData->metaData().className());
 
                         if (oui)
                         {
@@ -2801,12 +2836,27 @@ GtProcessDock::generateLastUsedElementMenu(QMenu* menu, bool isRoot)
                 {
                     QAction* act = menu->addAction(calcData->id);
                     act->setData(entry);
-
+                    if (insertionTarget)
+                    {
+                        QObject::connect(insertionTarget, &QObject::destroyed,
+                                         act,
+                                         [act]() { act->setEnabled(false); });
+                    }
+                    else
+                    {
+                        act->setEnabled(false);
+                    }
 
                     disconnect(act, &QAction::triggered, nullptr, nullptr);
-                    connect(act, &QAction::triggered, this, [this, act](bool) {
-                        actionTriggered(act);
-                    });
+                    connect(
+                        act, &QAction::triggered, this,
+                        [this, act,
+                         target = QPointer<GtObject>{insertionTarget}](bool) {
+                            if (target)
+                            {
+                                actionTriggered(act, target.data());
+                            }
+                        });
 
                     count++;
 
@@ -2824,7 +2874,7 @@ GtProcessDock::generateLastUsedElementMenu(QMenu* menu, bool isRoot)
                         act->setIcon(extendedData->icon);
                     }
 
-                    if (isRoot)
+                    if (!qobject_cast<GtTask*>(insertionTarget))
                     {
                         act->setEnabled(false);
                     }
@@ -2934,4 +2984,3 @@ GtProcessDock::deleteCustomTaskGroup(const QString& groupName)
 
     resetTaskGroupModel();
 }
-

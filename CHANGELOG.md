@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased 2.1]
 
 ### Highlights
+ - GUI modules can extend the Process Dock with tabs, Add actions and context actions. - #1617
 ### Fixed
 - Fixed the Process Dock task context menu disabling Paste for copied tasks and subtasks. - #1673
 - Fixed a GUI crash when switching between projects after running a calculator that adds objects or changes properties - #1663
