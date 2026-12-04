@@ -11,6 +11,7 @@
 #include "gt_objectmemento.h"
 #include "gt_abstractobjectfactory.h"
 #include "gt_abstractproperty.h"
+#include "gt_finally.h"
 #include "gt_propertyfactory.h"
 #include "gt_logging.h"
 #include "gt_label.h"
@@ -34,7 +35,6 @@
 #include <QUuid>
 #include <QThread>
 
-#include <QScopedValueRollback>
 #include <QSet>
 
 namespace
@@ -126,8 +126,6 @@ struct GtObject::Impl
 
     /// Object flags
     GtObject::ObjectFlags objectFlags;
-
-    bool propertyConnectionInitializationDeferred{false};
 
     /// factory
     GtAbstractObjectFactory* factory;
@@ -1351,16 +1349,19 @@ void
 GtObject::notifyObjectDataMerged(
     PropertyConnectionInitialization initialization)
 {
-    QScopedValueRollback<bool> restoreInitialization(
-        pimpl->propertyConnectionInitializationDeferred,
-        initialization == PropertyConnectionInitialization::Deferred);
+    const bool wasDeferred = propertyConnectionInitializationDeferred();
+    const auto restoreInitialization = gt::finally([this, wasDeferred] {
+        setFlag(DeferPropertyConnections, wasDeferred);
+    });
+    setFlag(DeferPropertyConnections,
+            initialization == PropertyConnectionInitialization::Deferred);
     onObjectDataMerged();
 }
 
 bool
 GtObject::propertyConnectionInitializationDeferred() const
 {
-    return pimpl->propertyConnectionInitializationDeferred;
+    return pimpl->objectFlags.testFlag(DeferPropertyConnections);
 }
 
 void
