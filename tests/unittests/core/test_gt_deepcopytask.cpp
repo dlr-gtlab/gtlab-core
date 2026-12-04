@@ -569,6 +569,7 @@ TEST_F(TestGtTaskPropertyConnections, deepCopyDeferralIsLocalToRestoredObjects)
         }
 
         nestedTaskRestored = true;
+        task.setUserHidden(true);
         auto* pending = task.findDirectChild<GtPropertyConnection*>("con4");
         ASSERT_NE(pending, nullptr);
         EXPECT_FALSE(pending->isConnected());
@@ -606,6 +607,11 @@ TEST_F(TestGtTaskPropertyConnections, deepCopyDeferralIsLocalToRestoredObjects)
     ASSERT_NE(copy, nullptr);
     EXPECT_TRUE(errors.isEmpty()) << errors.join('\n').toStdString();
     EXPECT_TRUE(nestedTaskRestored);
+    auto* nestedCopy = copy->findDirectChild<GtTask*>(subtask1->objectName());
+    ASSERT_NE(nestedCopy, nullptr);
+    EXPECT_TRUE(nestedCopy->isUserHidden());
+    EXPECT_FALSE(
+        nestedCopy->objectFlags().testFlag(GtObject::DeferPropertyConnections));
     auto* connection = copy->findChild<GtPropertyConnection*>("con4");
     ASSERT_NE(connection, nullptr);
     EXPECT_TRUE(connection->isConnected());

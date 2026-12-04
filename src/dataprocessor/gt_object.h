@@ -106,7 +106,9 @@ public:
         /// the object is not shown in the explorer widget in the GUI
         UserHidden = 64,
         ///  Whether the object should be saved as a own file
-        SaveAsOwnFile = 128
+        SaveAsOwnFile = 128,
+        /// defer property connection initialization during onObjectDataMerged()
+        DeferPropertyConnections = 256
     };
     Q_DECLARE_FLAGS(ObjectFlags, ObjectFlag)
 
