@@ -15,7 +15,7 @@
 #include "gt_objectui.h"
 
 #include "gt_icons.h"
-#include "gt_mdilauncher.h"
+#include "gt_guilauncher.h"
 #include "gt_object.h"
 #include "gt_regexp.h"
 #include "gt_colors.h"
@@ -360,5 +360,5 @@ GtObjectUI::doubleClicked(GtObject* obj)
         return;
     }
 
-    gtMdiLauncher->open(openList.first(), obj);
+    GtGuiLauncher::instance().open(openList.first(), obj);
 }
