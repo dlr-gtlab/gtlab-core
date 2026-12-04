@@ -197,6 +197,7 @@ target_compile_definitions(GTlab
 
 target_include_directories(GTlab PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../gui/internal
     dialogs
     widgets
     preferences

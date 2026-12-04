@@ -11,11 +11,14 @@
 #ifndef GTPROCESSDOCK_H
 #define GTPROCESSDOCK_H
 
-#include <memory>
-
 #include "gt_dockwidget.h"
+#include "gt_command.h"
 #include "gt_taskgroup.h"
 
+#include <QModelIndex>
+#include <QPointer>
+
+#include <memory>
 
 class QPushButton;
 class QMenu;
@@ -34,6 +37,7 @@ class GtRelativeObjectLinkProperty;
 class GtCoreProcessExecutor;
 class GtState;
 class QStackedWidget;
+class QTabBar;
 
 /**
  * @brief The GtProcessDock class
@@ -47,7 +51,6 @@ public:
      * @brief GtProcessDock
      */
     Q_INVOKABLE GtProcessDock();
-    ~GtProcessDock() override;
 
     /** Returns the recommended dock widget area in main windows.
         @return dock widget area */
@@ -137,15 +140,64 @@ protected:
     void projectChangedEvent(GtProject* project) override;
 
 private:
-    class Impl;
-    std::unique_ptr<Impl> m_impl;
-
     /**
      * @brief Pastes a copied process object under the selected parent.
      * @param obj Object to paste.
      * @param parent Parent receiving the object.
      */
     bool pasteElement(std::unique_ptr<GtObject> obj, GtObject* parent);
+
+    QTabBar* m_pageSelection{nullptr};
+    QStackedWidget* m_pageStack{nullptr};
+    bool m_pagesInitialized{false};
+
+    /// Combobox for task group selection
+    QComboBox* m_taskGroupSelection{nullptr};
+
+    /// Button to run selected process
+    QPushButton* m_runButton{nullptr};
+
+    /// Button to add a new element to process control environment
+    QPushButton* m_addElementButton{nullptr};
+
+    /// Button to open the process queue
+    QPushButton* m_processQueueButton{nullptr};
+
+    /// Tree view
+    GtProcessView* m_view{nullptr};
+
+    /// model
+    GtProcessComponentModel* m_model{nullptr};
+
+    /// model
+    GtTaskGroupModel* m_taskGroupModel{nullptr};
+
+    /// model
+    QPointer<GtTreeFilterModel> m_filterModel;
+
+    /// Search widget
+    GtSearchWidget* m_search{nullptr};
+
+    /// Pointer to selected task group of current project
+    QPointer<GtTaskGroup> m_taskGroup;
+
+    /// Pointer to current process
+    QPointer<GtTask> m_currentProcess;
+
+    /// Pointer to current project
+    QPointer<GtProject> m_project;
+
+    /// Command
+    GtCommand m_command{};
+
+    /// Expanded item UUIDs
+    GtState* m_expandedItemUuidsState{nullptr};
+
+    /// Scope of the last selected task group
+    GtState* m_lastTaskGroupScopeState{nullptr};
+
+    /// ID of the last selected task group
+    GtState* m_lastTaskGroupIdState{nullptr};
 
     /**
      * @brief Determines the current Task Group from the process data and

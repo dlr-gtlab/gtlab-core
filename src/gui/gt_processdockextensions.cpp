@@ -6,17 +6,18 @@
 
 #include "gt_processdockextensions.h"
 
-#include "internal/gt_processdockextensions_p.h"
+#include "gt_processdockextensionhost.h"
 #include "gt_guiutilities.h"
+#include "gt_object.h"
+
 #include "gt_logging.h"
-#include "gt_task.h"
-#include "gt_taskgroup.h"
 
 #include <QAction>
 #include <QDockWidget>
+#include <QList>
+#include <QMenu>
 #include <QMenuBar>
 #include <QPointer>
-#include <QMenu>
 #include <QSet>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -26,8 +27,26 @@
 #include <memory>
 #include <utility>
 
+QIcon
+GtProcessDockPage::icon() const
+{
+    return {};
+}
+
 namespace
 {
+
+struct ProcessDockAction
+{
+    QPointer<QObject> owner;
+    GtObjectUIAction action;
+};
+
+struct ProcessDockPage
+{
+    QPointer<QObject> owner;
+    gt::gui::ProcessDockPageFactory factory;
+};
 
 QAction*
 actionBefore(QMenu& menu, int priority)
@@ -72,24 +91,37 @@ findParentWidget(QWidget& menu)
     return parent;
 }
 
-QList<gt::gui::detail::ProcessDockPage>&
+QList<ProcessDockPage>&
 pageRegistrations()
 {
-    static QList<gt::gui::detail::ProcessDockPage> registrations;
+    static QList<ProcessDockPage> registrations;
     return registrations;
 }
 
-QList<gt::gui::detail::ProcessDockAction>&
+QList<ProcessDockAction>&
 addActionRegistrations()
 {
-    static QList<gt::gui::detail::ProcessDockAction> registrations;
+    static QList<ProcessDockAction> registrations;
     return registrations;
 }
 
-QList<gt::gui::detail::ProcessDockAction>&
+QList<ProcessDockAction>&
 contextActionRegistrations()
 {
-    static QList<gt::gui::detail::ProcessDockAction> registrations;
+    static QList<ProcessDockAction> registrations;
+    return registrations;
+}
+
+template <typename Registration>
+QList<Registration>
+liveRegistrations(QList<Registration>& registrations)
+{
+    registrations.erase(
+        std::remove_if(registrations.begin(), registrations.end(),
+                       [](const auto& entry) { return entry.owner.isNull(); }),
+        registrations.end());
+
+    // Callbacks can register new contributions while the snapshot is used.
     return registrations;
 }
 
@@ -122,45 +154,6 @@ gt::gui::registerProcessContextAction(QObject* owner, GtObjectUIAction action)
     }
 }
 
-QList<gt::gui::detail::ProcessDockPage>
-gt::gui::detail::processDockPages()
-{
-    auto& registrations = pageRegistrations();
-    registrations.erase(std::remove_if(registrations.begin(),
-                                       registrations.end(),
-                                       [](const auto& registration) {
-                                           return registration.owner.isNull();
-                                       }),
-                        registrations.end());
-    return registrations;
-}
-
-QList<gt::gui::detail::ProcessDockAction>
-gt::gui::detail::processDockAddActions()
-{
-    auto& registrations = addActionRegistrations();
-    registrations.erase(std::remove_if(registrations.begin(),
-                                       registrations.end(),
-                                       [](const auto& registration) {
-                                           return registration.owner.isNull();
-                                       }),
-                        registrations.end());
-    return registrations;
-}
-
-QList<gt::gui::detail::ProcessDockAction>
-gt::gui::detail::processDockContextActions()
-{
-    auto& registrations = contextActionRegistrations();
-    registrations.erase(std::remove_if(registrations.begin(),
-                                       registrations.end(),
-                                       [](const auto& registration) {
-                                           return registration.owner.isNull();
-                                       }),
-                        registrations.end());
-    return registrations;
-}
-
 void
 gt::gui::detail::initializeProcessDockPages(QStackedWidget* stack,
                                             QTabBar* selector,
@@ -175,13 +168,18 @@ gt::gui::detail::initializeProcessDockPages(QStackedWidget* stack,
                      &QStackedWidget::setCurrentIndex, Qt::UniqueConnection);
 
     QSet<QString> pageIds{QStringLiteral("processes")};
-    for (const auto& registration : processDockPages())
+    for (const auto& registration : liveRegistrations(pageRegistrations()))
     {
+        if (!registration.owner)
+        {
+            continue;
+        }
+
         std::unique_ptr<GtProcessDockPage> page{registration.factory()};
         if (!page)
         {
-            gtWarning()
-                << "Ignoring a Process Dock page factory that returned null.";
+            gtWarning() << GtProcessDockPage::tr(
+                "Ignoring a Process Dock page factory that returned null.");
             continue;
         }
 
@@ -189,19 +187,21 @@ gt::gui::detail::initializeProcessDockPages(QStackedWidget* stack,
         const QString title = page->title().trimmed();
         if (id.isEmpty() || title.isEmpty())
         {
-            gtWarning()
-                << "Ignoring a Process Dock page with an empty ID or title.";
+            gtWarning() << GtProcessDockPage::tr(
+                "Ignoring a Process Dock page with an empty ID or title.");
             continue;
         }
 
         if (pageIds.contains(id))
         {
-            gtWarning() << "Ignoring duplicate Process Dock page ID:" << id;
+            gtWarning() << GtProcessDockPage::tr(
+                               "Ignoring duplicate Process Dock page ID: %1")
+                               .arg(id);
             continue;
         }
         pageIds.insert(id);
 
-        GtProcessDockPage* rawPage = page.get();
+        const auto* rawPage = page.get();
         const int pageIndex = stack->addWidget(page.release());
         selector->setTabData(
             selector->addTab(rawPage->icon(), rawPage->title()), id);
@@ -216,18 +216,12 @@ gt::gui::detail::initializeProcessDockPages(QStackedWidget* stack,
     selector->setVisible(stack->count() > 1);
 }
 
-GtObject*
-gt::gui::detail::processAddTarget(GtObject* selectedComponent,
-                                  GtObject* selectedObject,
-                                  GtTaskGroup* taskGroup)
+namespace
 {
-    GtObject* context = selectedComponent ? selectedComponent : selectedObject;
-    return qobject_cast<GtTask*>(context) ? context : taskGroup;
-}
 
-QList<QAction*>
-gt::gui::detail::addProcessDockActionsToMenu(
-    const QList<ProcessDockAction>& actions, QMenu& menu, GtObject* target)
+void
+addProcessDockActionsToMenu(const QList<ProcessDockAction>& actions,
+                            QMenu& menu, GtObject* target)
 {
     QList<QAction*> addedActions;
 
@@ -375,6 +369,20 @@ gt::gui::detail::addProcessDockActionsToMenu(
             }
         }
     }
+}
 
-    return addedActions;
+} // namespace
+
+void
+gt::gui::detail::addProcessDockAddActions(QMenu& menu, GtObject* target)
+{
+    addProcessDockActionsToMenu(liveRegistrations(addActionRegistrations()),
+                                menu, target);
+}
+
+void
+gt::gui::detail::addProcessDockContextActions(QMenu& menu, GtObject* target)
+{
+    addProcessDockActionsToMenu(liveRegistrations(contextActionRegistrations()),
+                                menu, target);
 }

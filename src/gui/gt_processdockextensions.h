@@ -11,7 +11,6 @@
 #include "gt_objectuiaction.h"
 
 #include <QIcon>
-#include <QList>
 #include <QWidget>
 
 #include <functional>
@@ -46,10 +45,7 @@ public:
      * @brief Returns the icon shown next to the tab title.
      * @return The page icon, or an empty icon when no icon is needed.
      */
-    virtual QIcon icon() const
-    {
-        return {};
-    }
+    virtual QIcon icon() const;
 
 signals:
     /** Emit this signal to make the Process Dock select this page. */

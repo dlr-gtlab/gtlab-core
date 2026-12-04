@@ -94,18 +94,18 @@ Manual smoke test
 -----------------
 
 The ``TestMdiInterface`` test module registers a sample page and both action
-types from ``init()``. Build and load that module in GTlab, then check the
-following in the Process Dock:
+types from ``init()``. Check the following with and without the module:
 
-* Switch between the **Processes** and **Test MDI Interface** tabs and check
-  that each displays its own page.
-* Select **Test MDI Interface** and click **Activate page**. Confirm that
-  the Process Dock has **Test MDI Interface** selected.
+* Start GTlab without any modules that contribute Process Dock pages and
+  confirm that the process view appears without a tab bar.
+* Load the test module, switch between the **Processes** and **Test MDI
+  Interface** tabs, and check that each displays its own page.
 * Select task A, right-click task B, open **Add...**, and trigger **Show Add
   Target**. The page should report task B. The built-in **New Task...**,
   **New Calculator...**, and last-used entries should also use task B as their
   insertion parent.
 * Clear the task selection, trigger **Show Add Target** from **Add...**, and
   confirm that the page reports the current task group.
-* Open a process component's context menu and trigger **Show Context Target**.
-  The page should report the clicked component.
+* In **Processes**, open a process component's context menu and trigger
+  **Show Context Target**. The dock should switch to **Test MDI Interface**
+  and report the clicked component.

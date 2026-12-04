@@ -27,8 +27,6 @@
 namespace
 {
 
-QPointer<QLabel> processDockTargetLabel;
-
 QString
 targetDescription(const QString& action, GtObject* target)
 {
@@ -50,8 +48,8 @@ public:
         auto* layout = new QVBoxLayout(this);
         layout->addWidget(new QLabel(tr("Test Process-Dock extension"), this));
 
-        processDockTargetLabel = new QLabel(tr("No action selected"), this);
-        layout->addWidget(processDockTargetLabel);
+        m_targetLabel = new QLabel(tr("No action selected"), this);
+        layout->addWidget(m_targetLabel);
     }
 
     QString pageId() const override
@@ -63,7 +61,17 @@ public:
     {
         return QStringLiteral("Test MDI Interface");
     }
+
+    void setTarget(const QString& action, GtObject* target)
+    {
+        m_targetLabel->setText(targetDescription(action, target));
+    }
+
+private:
+    QLabel* m_targetLabel;
 };
+
+QPointer<TestProcessDockPage> processDockPage;
 
 } // namespace
 
@@ -82,30 +90,34 @@ TestMdiInterface::description() const
 void
 TestMdiInterface::init()
 {
-    gt::gui::registerProcessDockPage(this,
-                                     [] { return new TestProcessDockPage; });
+    gt::gui::registerProcessDockPage(this, [] {
+        auto* page = new TestProcessDockPage;
+        processDockPage = page;
+        return page;
+    });
 
     gt::gui::registerProcessAddAction(
-        this, GtObjectUIAction(
-                  QStringLiteral("Show Add Target"),
-                  GtObjectUIAction::InvokableActionMethod(
-                      [this](QObject* callbackOwner, GtObject* target) {
-                          if (callbackOwner == this && processDockTargetLabel)
-                          {
-                              processDockTargetLabel->setText(targetDescription(
-                                  QStringLiteral("Add"), target));
-                          }
-                      })));
+        this,
+        GtObjectUIAction(QStringLiteral("Show Add Target"),
+                         GtObjectUIAction::InvokableActionMethod(
+                             [this](QObject* callbackOwner, GtObject* target) {
+                                 if (callbackOwner == this && processDockPage)
+                                 {
+                                     processDockPage->setTarget(
+                                         QStringLiteral("Add"), target);
+                                 }
+                             })));
 
     gt::gui::registerProcessContextAction(
         this, GtObjectUIAction(
                   QStringLiteral("Show Context Target"),
                   GtObjectUIAction::InvokableActionMethod(
                       [this](QObject* callbackOwner, GtObject* target) {
-                          if (callbackOwner == this && processDockTargetLabel)
+                          if (callbackOwner == this && processDockPage)
                           {
-                              processDockTargetLabel->setText(targetDescription(
-                                  QStringLiteral("Context"), target));
+                              processDockPage->setTarget(
+                                  QStringLiteral("Context"), target);
+                              emit processDockPage->activationRequested();
                           }
                       })));
 }

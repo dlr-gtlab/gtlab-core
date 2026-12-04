@@ -451,6 +451,7 @@ target_include_directories(GTlabGui PUBLIC
 
     # includes for consumer after install
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/core>"
+    PRIVATE internal
 )
 
 target_link_libraries(GTlabGui
