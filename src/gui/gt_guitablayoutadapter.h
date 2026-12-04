@@ -15,6 +15,8 @@
 
 #include <QPointer>
 
+class GtMdiWidget;
+
 class GT_GUI_EXPORT GtGuiTabLayoutAdapter final : public GtGuiLayoutAdapter
 {
     Q_OBJECT
@@ -71,6 +73,8 @@ private:
     QPointer<GtTabWidget> m_tab;
     QHash<QWidget*, QPointer<GtMdiItem>> m_openItems;
 
+    void setTabButtons(int index, GtMdiItem& item, GtMdiWidget& widget);
+    void undockItem(GtMdiItem& item, GtMdiWidget& widget);
     void onTabCloseRequested(int idx);
 
     void onObjectNameChanged(GtMdiItem* item);
