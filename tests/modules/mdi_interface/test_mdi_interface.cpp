@@ -76,7 +76,7 @@ QPointer<TestProcessDockPage> processDockPage;
 } // namespace
 
 GtVersionNumber
-TestMdiInterface::version()
+TestMdiInterface::version() const
 {
     return GtVersionNumber(1, 2, 3);
 }
