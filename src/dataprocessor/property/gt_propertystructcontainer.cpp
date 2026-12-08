@@ -148,9 +148,22 @@ GtPropertyStructContainer::newEntry(QString typeID, const_iterator position,
 GtPropertyStructContainer::iterator
 GtPropertyStructContainer::removeEntry(iterator position)
 {
-    auto removed = pimpl->entries.erase(position);
+    const int idx = std::distance(begin(), position);
+#ifndef NDEBUG
+    const int oldSize = size();
+    assert(idx >= 0 && idx < pimpl->entries.size());
+#endif
 
-    emit entryRemoved(std::distance(begin(), removed));
+    emit entryAboutToBeRemoved(idx);
+
+#ifndef NDEBUG
+    assert(oldSize == size());
+#endif
+
+    iterator removed = pimpl->entries.erase(position);
+    assert(std::distance(begin(), removed) == idx);
+
+    emit entryRemoved(idx);
 
     return removed;
 }
@@ -275,9 +288,14 @@ GtPropertyStructContainer::at(size_t idx) const
     return pimpl->entries.at(idx);
 }
 
-void GtPropertyStructContainer::clear()
+void
+GtPropertyStructContainer::clear()
 {
-    pimpl->entries.clear();
+    auto iter = pimpl->entries.begin();
+    while (iter != pimpl->entries.end())
+    {
+        iter = removeEntry(iter);
+    }
 }
 
 GtPropertyStructContainer::iterator

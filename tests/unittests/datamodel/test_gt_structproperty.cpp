@@ -707,6 +707,121 @@ TEST_F(TestGtStructProperty, applyDiffElementRemoved)
     ASSERT_EQ(2, obj.environmentVars.size());
 }
 
+TEST_F(TestGtStructProperty, verifySignals)
+{
+    TestObject obj;
+
+    struct Info
+    {
+        int idx;
+        QString ident;
+    };
+
+    QVector<int> added;
+    QVector<int> beforeRemoved;
+    QVector<int> afterRemoved;
+    QVector<Info> changed;
+    QObject::connect(&obj.environmentVars,
+                     &GtPropertyStructContainer::entryChanged, &obj,
+                     [&](int idx, GtAbstractProperty* p) {
+                         assert(p);
+                         changed.push_back({idx, p->ident()});
+                     });
+    QObject::connect(&obj.environmentVars,
+                     &GtPropertyStructContainer::entryAdded, &obj,
+                     [&](int idx) { added.push_back(idx); });
+    QObject::connect(&obj.environmentVars,
+                     &GtPropertyStructContainer::entryAboutToBeRemoved, &obj,
+                     [&](int idx) {
+                         EXPECT_TRUE(obj.environmentVars.size() > idx);
+                         beforeRemoved.push_back(idx);
+                     });
+    QObject::connect(&obj.environmentVars,
+                     &GtPropertyStructContainer::entryRemoved, &obj,
+                     [&](int idx) { afterRemoved.push_back(idx); });
+
+    // add one entry
+    obj.addEnvironmentVar("PATH", "/usr/bin");
+
+    ASSERT_EQ(obj.environmentVars.size(), 1);
+    ASSERT_EQ(added.size(), 1);
+    ASSERT_EQ(beforeRemoved.size(), 0);
+    ASSERT_EQ(afterRemoved.size(), 0);
+    ASSERT_EQ(changed.size(), 2);
+
+    EXPECT_EQ(added[0], 0);
+    EXPECT_EQ(changed[0].idx, 0);
+    EXPECT_EQ(changed[0].ident.toStdString(), "name");
+    EXPECT_EQ(changed[1].idx, 0);
+    EXPECT_EQ(changed[1].ident.toStdString(), "value");
+
+    changed.clear();
+    added.clear();
+
+    // add next entry
+    obj.addEnvironmentVar("LD_LIBRARY_PATH", "/usr/lib");
+
+    ASSERT_EQ(obj.environmentVars.size(), 2);
+    ASSERT_EQ(added.size(), 1);
+    ASSERT_EQ(beforeRemoved.size(), 0);
+    ASSERT_EQ(afterRemoved.size(), 0);
+    ASSERT_EQ(changed.size(), 2);
+
+    EXPECT_EQ(added[0], 1);
+    EXPECT_EQ(changed[0].idx, 1);
+    EXPECT_EQ(changed[0].ident.toStdString(), "name");
+    EXPECT_EQ(changed[1].idx, 1);
+    EXPECT_EQ(changed[1].ident.toStdString(), "value");
+
+    changed.clear();
+    added.clear();
+
+    // change entry
+    ASSERT_TRUE(obj.environmentVars[1].setMemberVal("name", "PREFIX"));
+
+    ASSERT_EQ(obj.environmentVars.size(), 2);
+    ASSERT_EQ(added.size(), 0);
+    ASSERT_EQ(beforeRemoved.size(), 0);
+    ASSERT_EQ(afterRemoved.size(), 0);
+    ASSERT_EQ(changed.size(), 1);
+
+    EXPECT_EQ(changed[0].idx, 1);
+    EXPECT_EQ(changed[0].ident.toStdString(), "name");
+
+    changed.clear();
+    added.clear();
+
+    // remove entry
+    obj.environmentVars.removeEntry(obj.environmentVars.begin());
+
+    ASSERT_EQ(obj.environmentVars.size(), 1);
+    ASSERT_EQ(added.size(), 0);
+    ASSERT_EQ(beforeRemoved.size(), 1);
+    ASSERT_EQ(afterRemoved.size(), 1);
+    ASSERT_EQ(changed.size(), 0);
+
+    EXPECT_EQ(beforeRemoved[0], 0);
+    EXPECT_EQ(afterRemoved[0], 0);
+
+    beforeRemoved.clear();
+    afterRemoved.clear();
+
+    // remove entry
+    obj.environmentVars.removeEntry(obj.environmentVars.begin());
+
+    ASSERT_EQ(obj.environmentVars.size(), 0);
+    ASSERT_EQ(added.size(), 0);
+    ASSERT_EQ(beforeRemoved.size(), 1);
+    ASSERT_EQ(afterRemoved.size(), 1);
+    ASSERT_EQ(changed.size(), 0);
+
+    EXPECT_EQ(beforeRemoved[0], 0);
+    EXPECT_EQ(afterRemoved[0], 0);
+
+    beforeRemoved.clear();
+    afterRemoved.clear();
+}
+
 /**
  * @brief This tests checks the functionality of property
  * container inside dummy objects

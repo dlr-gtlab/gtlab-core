@@ -442,6 +442,8 @@ GtPropertyModel::setObject(GtObject* obj, GtPropertyStructContainer& container)
 
             assert(lastContainer);
 
+            disconnect(lastContainer, SIGNAL(entryAboutToBeRemoved(int)), this,
+                       SLOT(onContainerEntryAboutTobeRemoved(int)));
             disconnect(lastContainer, SIGNAL(entryRemoved(int)), this,
                        SLOT(onContainerEntryRemoved(int)));
             disconnect(lastContainer, SIGNAL(entryAdded(int)), this,
@@ -468,6 +470,8 @@ GtPropertyModel::setObject(GtObject* obj, GtPropertyStructContainer& container)
     }
 
     connect(m_obj.data(), SIGNAL(destroyed(QObject*)), SLOT(resetObject()));
+    connect(&container, SIGNAL(entryAboutToBeRemoved(int)), this,
+            SLOT(onContainerEntryAboutTobeRemoved(int)));
     connect(&container, SIGNAL(entryRemoved(int)), this,
                SLOT(onContainerEntryRemoved(int)));
     connect(&container, SIGNAL(entryAdded(int)), this,
@@ -861,15 +865,17 @@ GtPropertyModel::onDynamicPropertiesChanged()
 }
 
 void
-GtPropertyModel::onContainerEntryRemoved(int idx)
+GtPropertyModel::onContainerEntryAboutTobeRemoved(int idx)
 {
     beginRemoveRows(QModelIndex(), idx, idx);
+}
 
-
+void
+GtPropertyModel::onContainerEntryRemoved(int idx)
+{
     GtPropertyCategoryItem* ditem = m_properties.at(idx);
     m_properties.removeAt(idx);
     delete ditem;
-
     endRemoveRows();
 }
 

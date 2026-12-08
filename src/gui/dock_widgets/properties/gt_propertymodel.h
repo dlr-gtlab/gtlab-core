@@ -279,6 +279,12 @@ private slots:
     void resetObject();
 
     /**
+     * @brief Called before the container entry was removed to update model.
+     * @param idx Index of container entry to remove.
+     */
+    void onContainerEntryAboutTobeRemoved(int idx);
+
+    /**
      * @brief Called after container entry was removed to update model.
      * @param idx Index of removed container entry.
      */
