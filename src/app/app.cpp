@@ -20,8 +20,8 @@
 #include <QQuickStyle>
 
 #if defined(Q_OS_WIN) && QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-#include <QQuickWindow>
-#include <QSGRendererInterface>
+  #include <QQuickWindow>
+  #include <QSGRendererInterface>
 #endif
 
 #include "gt_mainwin.h"
@@ -107,11 +107,11 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
     QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
     QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
 #else
-#if defined(Q_OS_WIN)
+  #if defined(Q_OS_WIN)
     // The QML toolbar and the CAD viewer must use the same graphics API
     // when a QQuickWidget and a QOpenGLWidget share the main window.
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
-#endif
+  #endif
     QQuickStyle::setStyle("Basic");
 #endif
 
