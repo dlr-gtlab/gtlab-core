@@ -25,10 +25,12 @@
 #include "gt_datamodel.h"
 #include "gt_command.h"
 #include "gt_applicationprivate.h"
-#include "gt_logging.h"
 #include "gt_icons.h"
 #include "gt_shortcuts.h"
 #include "gt_projectui.h"
+#include "gt_offercollectionmigration.h"
+
+#include "gt_logging.h"
 
 #include <QMessageBox>
 #include <QIcon>
@@ -830,6 +832,8 @@ GtApplication::initFirstRun()
     }
 
     GtCoreApplication::initFirstRun();
+
+    gt::detail::collectionmigration::offerMigration();
 
     // create default perspective
     if (!GtPerspective::createDefault())
