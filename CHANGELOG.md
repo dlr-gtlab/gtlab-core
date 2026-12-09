@@ -17,11 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Fixed the Process Dock task context menu disabling Paste for copied tasks and subtasks. - #1673
 - Fixed a GUI crash when switching between projects after running a calculator that adds objects or changes properties - #1663
+- Restoring an outdated project backup now marks the restored project as requiring an update - #1289
 - **Regression fixes compared to 2.1.0-alpha.2**:
   - Fixed the connection of monitoring properties in the connection editor which was mistakenly allowed - #1668
   - Fixed registration of properties with an empty identifier - #1684
 - Fixed restoring of sub properties in struct properties - #1679
-  
+
 ### Added
  - Added dynamic Object Link properties with automatic owner binding and persistence
    of the target UUID, allowed target classes and subclass policy. - #1699

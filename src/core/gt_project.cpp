@@ -24,6 +24,7 @@
 #include "gt_objectfactory.h"
 #include "gt_objectmemento.h"
 #include "gt_coreapplication.h"
+#include "gt_session.h"
 #include "gt_package.h"
 #include "gt_labeldata.h"
 #include "gt_label.h"
@@ -636,9 +637,11 @@ struct BackupRestoreTransaction
 GtProject::RestoreStatus
 GtProject::restoreBackupFiles(const QString& timeStamp)
 {
-    using S = GtProject::RestoreStatus;
-
-    assert(!isOpen());
+    if (isOpen())
+    {
+        gtWarning() << tr("Cannot restore a backup while the project is open.");
+        return RestoreStatus::ErrorCopyFailed;
+    }
 
     const QDir projectDir(path());
     assert(projectDir.exists());
@@ -649,7 +652,7 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
     {
         gtError().nospace().noquote()
             << "Backup folder '" << timeStamp << "' not found";
-        return S::ErrorNoBackupFound;
+        return RestoreStatus::ErrorNoBackupFound;
     }
 
     // Restoring a backup can change the project's declared module packages.
@@ -672,7 +675,7 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
     if (!tx.isValid())
     {
         gtError() << "Failed to create temporary directory";
-        return S::ErrorCopyFailed;
+        return RestoreStatus::ErrorCopyFailed;
     }
 
     // Declared after `tx` so rollback runs while `tx.stashDir` is still alive.
@@ -684,17 +687,35 @@ GtProject::restoreBackupFiles(const QString& timeStamp)
             gtError() << tr("Could not reload original project metadata.");
     });
 
-    if (!tx.stashExistingFiles(filesToStash)) return S::ErrorCopyFailed;
-    if (!tx.copyFromBackup(backupDir, backupFiles)) return S::ErrorCopyFailed;
+    if (!tx.stashExistingFiles(filesToStash))
+        return RestoreStatus::ErrorCopyFailed;
+    if (!tx.copyFromBackup(backupDir, backupFiles))
+        return RestoreStatus::ErrorCopyFailed;
+
+    const QDomElement restoredRoot =
+        readProjectData(projectDir).documentElement();
+    const QString restoredName =
+        restoredRoot.attribute(QStringLiteral("projectname"));
+    if (gtApp && gtApp->session() && !restoredName.isEmpty())
+    {
+        const GtProject* existingProject =
+            gtApp->session()->findProject(restoredName);
+        if (existingProject && existingProject != this)
+        {
+            gtWarning() << tr("Project name is already used in the session:")
+                        << restoredName;
+            return RestoreStatus::ErrorCopyFailed;
+        }
+    }
 
     // Refresh cached manifest metadata (declared module packages and available
     // upgrades) from the restored project.gtlab before the project is reopened.
     pimpl->valid = loadMetaData();
-    if (!pimpl->valid) return S::ErrorCopyFailed;
+    if (!pimpl->valid) return RestoreStatus::ErrorCopyFailed;
 
     pimpl->upgradesAvailable = checkForUpgrades();
     rollback.clear();
-    return S::Success;
+    return RestoreStatus::Success;
 }
 
 bool
@@ -718,6 +739,7 @@ GtProject::loadMetaData()
     setObjectName(projectname);
 
     // read comment
+    pimpl->comment.clear();
     QDomElement cdata = root.firstChildElement(QStringLiteral("comment"));
 
     if (!cdata.isNull())
