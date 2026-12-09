@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
  - Added dynamic Object Link properties with automatic owner binding and persistence
    of the target UUID, allowed target classes and subclass policy. - #1699
  - Support to allow more customization of a collection - #1549
+ - On startup, GTlab offers a one-time copy of legacy collections to the configured
+   Collections folder when it is missing or empty. The original files are kept.
+   If any entries fail to copy, GTlab logs the failures. - #1633
 - Developer Mode now warns when running process components use legacy
   `currentProject()` (once per component class, without changing behavior). - #1519
 
