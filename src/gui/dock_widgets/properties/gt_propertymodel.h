@@ -269,6 +269,15 @@ private:
      */
     QList<GtPropertyCategoryItem*> filteredCategories() const;
 
+    /**
+     * @brief Implements the switching of the current object. Disconnects the
+     * old and reconnects the new objects.
+     * @param obj Object
+     * @param container Container
+     */
+    void setObjectImpl(GtObject* obj = nullptr,
+                       GtPropertyStructContainer* container = nullptr);
+
 private slots:
 
     void onDynamicPropertiesAboutToChange();
@@ -277,6 +286,12 @@ private slots:
      * @brief resetObject
      */
     void resetObject();
+
+    /**
+     * @brief Called before the container entry was removed to update model.
+     * @param idx Index of container entry to remove.
+     */
+    void onContainerEntryAboutTobeRemoved(int idx);
 
     /**
      * @brief Called after container entry was removed to update model.

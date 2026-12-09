@@ -59,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
      - `GtImportHandler`
      - `GtPostTemplateFactory`. Also `registerPlots`.
  - Added `GtAbstractObjectFactory::makeObject` function for better memory safety - #605, #221
+ - Added `GtPropertyStructContainer::entryAboutToBeRemoved(idx)` signal -  #1366
+ - Fixe `GtPropertyStructContainer::clear()` not emitting signals notifying about removal of entries -  #1366
  - Made `metaObject()` and `unregisterClass()` in `GtAbstractObjectFactory` virtual - #552, #1647
 
 ## [2.1.0-alpha.2] - 2026-11-09

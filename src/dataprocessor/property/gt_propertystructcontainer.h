@@ -57,9 +57,11 @@ public:
 
     enum Flags
     {
+        /// hides the struct container from the user
         Hidden   = 1,
+        /// disallows adding or removing entries. Entries themselfes are still
+        /// writable
         ReadOnly = 2,
-
     };
 
     /**
@@ -212,6 +214,10 @@ public:
      */
     const GtPropertyStructInstance& at(size_t idx) const;
 
+    /**
+     * @brief Removes all entries from the container. Emits
+     * `entryAboutToBeRemoved` and `entryRemoved` signals for each in order.
+     */
     void clear();
 
     /**
@@ -241,6 +247,15 @@ signals:
      *  The previous element container[idx] does not exist anymore.
      */
     void entryRemoved(int idx);
+
+    /**
+     *  An entry is about to be removed at the given index
+     *
+     *  The element container[idx] still exists but is soo to be removed.
+     *  Only direct connections should be used. Do not add or remove entries
+     *  from the container during removal.
+     */
+    void entryAboutToBeRemoved(int idx);
 
     /**
      * @brief An antry was added at the given index.

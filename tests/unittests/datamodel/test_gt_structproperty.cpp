@@ -707,6 +707,200 @@ TEST_F(TestGtStructProperty, applyDiffElementRemoved)
     ASSERT_EQ(2, obj.environmentVars.size());
 }
 
+TEST_F(TestGtStructProperty, verifySignals)
+{
+    TestObject obj;
+
+    /// records changed index an change name
+    struct Change
+    {
+        int idx;
+        QString ident;
+    };
+
+    /// records removed index (before and after removal)
+    struct Removal
+    {
+        int beforeIdx = -1;   // index reported by entryAboutToBeRemoved
+        int beforeSize = -1;  // number of entries during entryAboutToBeRemoved
+        int removedIdx = -1;  // index reported by entryRemoved
+        int removedSize = -1; // number of entries during entryRemoved
+        QString name; // name of the entry, read in entryAboutToBeRemoved
+        bool subPropsAccessible =
+            false;                // sub properties of the entry are reachable
+        bool isEntryGone = false; // entry is not part of the container anymore
+    };
+
+    QVector<int> added;
+    QVector<Removal> removals;
+    QVector<Change> changed;
+
+    // ident of the entry that is currently being removed
+    QString currentIdent;
+
+    QObject::connect(&obj.environmentVars,
+                     &GtPropertyStructContainer::entryChanged, &obj,
+                     [&](int idx, GtAbstractProperty* p) {
+                         assert(p);
+                         changed.push_back({idx, p->ident()});
+                     });
+    QObject::connect(&obj.environmentVars,
+                     &GtPropertyStructContainer::entryAdded, &obj,
+                     [&](int idx) { added.push_back(idx); });
+    QObject::connect(
+        &obj.environmentVars, &GtPropertyStructContainer::entryAboutToBeRemoved,
+        &obj, [&](int idx) {
+            // the entry and its properties are still accessible
+            const auto& entry = obj.environmentVars.at(idx);
+
+            Removal r;
+            r.beforeIdx = idx;
+            r.beforeSize = static_cast<int>(obj.environmentVars.size());
+            r.name = entry.getMemberVal<QString>("name");
+            r.subPropsAccessible = entry.findProperty("name") != nullptr &&
+                                   entry.findProperty("value") != nullptr;
+
+            currentIdent = entry.ident();
+            removals.push_back(r);
+        });
+    QObject::connect(
+        &obj.environmentVars, &GtPropertyStructContainer::entryRemoved, &obj,
+        [&](int idx) {
+            ASSERT_FALSE(removals.isEmpty());
+
+            Removal& r = removals.back();
+            r.removedIdx = idx;
+            r.removedSize = static_cast<int>(obj.environmentVars.size());
+            r.isEntryGone = obj.environmentVars.findEntry(currentIdent) ==
+                            obj.environmentVars.end();
+        });
+
+    // add one entry
+    obj.addEnvironmentVar("PATH", "/usr/bin");
+
+    ASSERT_EQ(obj.environmentVars.size(), 1);
+    ASSERT_EQ(added.size(), 1);
+    ASSERT_EQ(removals.size(), 0);
+    ASSERT_EQ(changed.size(), 2);
+
+    EXPECT_EQ(added[0], 0);
+    EXPECT_EQ(changed[0].idx, 0);
+    EXPECT_EQ(changed[0].ident.toStdString(), "name");
+    EXPECT_EQ(changed[1].idx, 0);
+    EXPECT_EQ(changed[1].ident.toStdString(), "value");
+
+    changed.clear();
+    added.clear();
+
+    // add next entry
+    obj.addEnvironmentVar("LD_LIBRARY_PATH", "/usr/lib");
+
+    ASSERT_EQ(obj.environmentVars.size(), 2);
+    ASSERT_EQ(added.size(), 1);
+    ASSERT_EQ(removals.size(), 0);
+    ASSERT_EQ(changed.size(), 2);
+
+    EXPECT_EQ(added[0], 1);
+    EXPECT_EQ(changed[0].idx, 1);
+    EXPECT_EQ(changed[0].ident.toStdString(), "name");
+    EXPECT_EQ(changed[1].idx, 1);
+    EXPECT_EQ(changed[1].ident.toStdString(), "value");
+
+    changed.clear();
+    added.clear();
+
+    // change entry
+    ASSERT_TRUE(obj.environmentVars[1].setMemberVal("name", "PREFIX"));
+
+    ASSERT_EQ(obj.environmentVars.size(), 2);
+    ASSERT_EQ(added.size(), 0);
+    ASSERT_EQ(removals.size(), 0);
+    ASSERT_EQ(changed.size(), 1);
+
+    EXPECT_EQ(changed[0].idx, 1);
+    EXPECT_EQ(changed[0].ident.toStdString(), "name");
+
+    changed.clear();
+    added.clear();
+
+    // remove entry
+    obj.environmentVars.removeEntry(obj.environmentVars.begin());
+
+    ASSERT_EQ(added.size(), 0);
+    ASSERT_EQ(changed.size(), 0);
+    ASSERT_EQ(removals.size(), 1);
+
+    // the entry and its properties were still accessible,
+    // when 'entryAboutToBeRemoved' was emitted
+    EXPECT_EQ(removals[0].beforeIdx, 0);
+    EXPECT_EQ(removals[0].beforeSize, 2);
+    EXPECT_EQ(removals[0].name.toStdString(), "PATH");
+    EXPECT_TRUE(removals[0].subPropsAccessible);
+
+    // the entry was gone, when 'entryRemoved' was emitted
+    EXPECT_EQ(removals[0].removedIdx, 0);
+    EXPECT_EQ(removals[0].removedSize, 1);
+    EXPECT_TRUE(removals[0].isEntryGone);
+
+    EXPECT_EQ(obj.environmentVars.size(), 1);
+
+    removals.clear();
+
+    // remove last entry
+    obj.environmentVars.removeEntry(obj.environmentVars.begin());
+
+    ASSERT_EQ(added.size(), 0);
+    ASSERT_EQ(changed.size(), 0);
+    ASSERT_EQ(removals.size(), 1);
+
+    EXPECT_EQ(removals[0].beforeIdx, 0);
+    EXPECT_EQ(removals[0].beforeSize, 1);
+    EXPECT_EQ(removals[0].name.toStdString(), "PREFIX");
+    EXPECT_TRUE(removals[0].subPropsAccessible);
+
+    EXPECT_EQ(removals[0].removedIdx, 0);
+    EXPECT_EQ(removals[0].removedSize, 0);
+    EXPECT_TRUE(removals[0].isEntryGone);
+
+    EXPECT_EQ(obj.environmentVars.size(), 0);
+}
+
+/// Removing all entries at once emits a pair of "about to be removed" and
+/// "removed" signals for every entry, following the order of the entries.
+TEST_F(TestGtStructProperty, clearSignals)
+{
+    TestObject obj;
+
+    obj.addEnvironmentVar("PATH", "/usr/bin");
+    obj.addEnvironmentVar("LD_LIBRARY_PATH", "/usr/lib");
+    obj.addEnvironmentVar("PREFIX", "/opt");
+
+    // records the signals in the order they have been received
+    QStringList log;
+
+    QObject::connect(
+        &obj.environmentVars, &GtPropertyStructContainer::entryAboutToBeRemoved,
+        &obj, [&](int idx) {
+            log << QString("about to remove %1 '%2'")
+                       .arg(idx)
+                       .arg(obj.environmentVars.at(idx).getMemberVal<QString>(
+                           "name"));
+        });
+    QObject::connect(&obj.environmentVars,
+                     &GtPropertyStructContainer::entryRemoved, &obj,
+                     [&](int idx) { log << QString("removed %1").arg(idx); });
+
+    obj.environmentVars.clear();
+
+    // verify order of logged signals
+    EXPECT_EQ(log.join(", ").toStdString(),
+              "about to remove 0 'PATH', removed 0, "
+              "about to remove 0 'LD_LIBRARY_PATH', removed 0, "
+              "about to remove 0 'PREFIX', removed 0");
+
+    EXPECT_EQ(obj.environmentVars.size(), 0);
+}
+
 /**
  * @brief This tests checks the functionality of property
  * container inside dummy objects
