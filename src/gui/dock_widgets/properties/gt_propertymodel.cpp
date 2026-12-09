@@ -365,64 +365,19 @@ GtPropertyModel::headerData(int section, Qt::Orientation orientation,
 void
 GtPropertyModel::setObject(GtObject* obj)
 {
-    if (m_obj)
-    {
-        disconnect(m_obj.data(), SIGNAL(destroyed(QObject*)), this,
-                   SLOT(resetObject()));
-        disconnect(m_obj.data(),
-                   SIGNAL(dynamicPropertyStructureAboutToChange()), this,
-                   SLOT(onDynamicPropertiesAboutToChange()));
-        disconnect(m_obj.data(), SIGNAL(dynamicPropertyStructureChanged()),
-                   this, SLOT(onDynamicPropertiesChanged()));
-        if (!m_containerId.isEmpty())
-        {
-            if (const auto* lastContainer =
-                    m_obj->findPropertyContainer(m_containerId))
-            {
-                disconnect(lastContainer, SIGNAL(entryRemoved(int)), this,
-                           SLOT(onContainerEntryRemoved(int)));
-                disconnect(lastContainer, SIGNAL(entryAdded(int)), this,
-                           SLOT(onContainerEntryAdded(int)));
-            }
-        }
-    }
-
-    beginResetModel();
-
-    qDeleteAll(m_properties);
-    m_properties.clear();
-    m_containerId.clear();
-
-    m_obj = obj;
-
-    if (m_obj)
-    {
-        connect(m_obj.data(), SIGNAL(destroyed(QObject*)), SLOT(resetObject()));
-        connect(m_obj.data(), SIGNAL(dynamicPropertyStructureAboutToChange()),
-                SLOT(onDynamicPropertiesAboutToChange()));
-        connect(m_obj.data(), SIGNAL(dynamicPropertyStructureChanged()),
-                SLOT(onDynamicPropertiesChanged()));
-
-        foreach (GtAbstractProperty* prop, m_obj->properties())
-        {
-            if (!prop->isHidden())
-            {
-                addProperty(prop);
-            }
-        }
-    }
-
-    std::stable_sort(m_properties.begin(), m_properties.end(),
-        [](GtPropertyCategoryItem* p1, GtPropertyCategoryItem* p2) {
-            return getOrder(p1) < getOrder(p2);
-    });
-
-    endResetModel();
+    setObjectImpl(obj);
 }
 
 void
 GtPropertyModel::setObject(GtObject* obj, GtPropertyStructContainer& container)
 {
+    setObjectImpl(obj, &container);
+}
+
+void
+GtPropertyModel::setObjectImpl(GtObject* obj, GtPropertyStructContainer* container)
+{
+    // disconnect old object
     if (m_obj)
     {
         disconnect(m_obj.data(), SIGNAL(destroyed(QObject*)), this,
@@ -449,7 +404,6 @@ GtPropertyModel::setObject(GtObject* obj, GtPropertyStructContainer& container)
             disconnect(lastContainer, SIGNAL(entryAdded(int)), this,
                        SLOT(onContainerEntryAdded(int)));
         }
-
     }
 
     beginResetModel();
@@ -458,32 +412,57 @@ GtPropertyModel::setObject(GtObject* obj, GtPropertyStructContainer& container)
     });
     Q_UNUSED(finally)
 
+    // clear data
     qDeleteAll(m_properties);
     m_properties.clear();
+    m_containerId.clear();
 
     m_obj = obj;
-    m_containerId = container.ident();
 
-    if (!m_obj)
+    if (!m_obj) return;
+
+    connect(m_obj.data(), SIGNAL(destroyed(QObject*)), SLOT(resetObject()));
+
+    // show object properties
+    if (!container)
     {
+        connect(m_obj.data(), SIGNAL(dynamicPropertyStructureAboutToChange()),
+                SLOT(onDynamicPropertiesAboutToChange()));
+        connect(m_obj.data(), SIGNAL(dynamicPropertyStructureChanged()),
+                SLOT(onDynamicPropertiesChanged()));
+
+        foreach (GtAbstractProperty* prop, m_obj->properties())
+        {
+            if (!prop->isHidden())
+            {
+                addProperty(prop);
+            }
+        }
+
+        std::stable_sort(m_properties.begin(), m_properties.end(),
+                         [](GtPropertyCategoryItem* p1, GtPropertyCategoryItem* p2) {
+                             return getOrder(p1) < getOrder(p2);
+                         });
         return;
     }
 
-    connect(m_obj.data(), SIGNAL(destroyed(QObject*)), SLOT(resetObject()));
-    connect(&container, SIGNAL(entryAboutToBeRemoved(int)), this,
-            SLOT(onContainerEntryAboutTobeRemoved(int)));
-    connect(&container, SIGNAL(entryRemoved(int)), this,
-               SLOT(onContainerEntryRemoved(int)));
-    connect(&container, SIGNAL(entryAdded(int)), this,
-               SLOT(onContainerEntryAdded(int)));
+    // show container only
+    m_containerId = container->ident();
 
-    for (const auto& entry : container)
+    connect(container, SIGNAL(entryAboutToBeRemoved(int)), this,
+            SLOT(onContainerEntryAboutTobeRemoved(int)));
+    connect(container, SIGNAL(entryRemoved(int)), this,
+            SLOT(onContainerEntryRemoved(int)));
+    connect(container, SIGNAL(entryAdded(int)), this,
+            SLOT(onContainerEntryAdded(int)));
+
+    for (const auto& entry : *container)
     {
-        auto* cat = new GtPropertyCategoryItem(m_scope, container.entryPrefix(),
+        auto* cat = new GtPropertyCategoryItem(m_scope, container->entryPrefix(),
                                                this);
         cat->setIsContainer(true);
 
-        if (container.getFlags() & GtPropertyStructContainer::ReadOnly)
+        if (container->getFlags() & GtPropertyStructContainer::ReadOnly)
         {
             cat->setIsReadOnly(true);
         }
