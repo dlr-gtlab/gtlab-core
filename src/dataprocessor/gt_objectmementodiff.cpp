@@ -437,7 +437,7 @@ GtObjectMementoDiff::makeDiff(const GtObjectMemento& leftOrig,
     // fast path: strict byte-identical memento pair -> nothing to diff
     if (mementosByteIdentical(leftOrig, rightOrig))
     {
-        gtDebug() << QObject::tr("compared object mementos are identical!");
+        gtTrace() << QObject::tr("compared object mementos are identical!");
         return true;
     }
 
