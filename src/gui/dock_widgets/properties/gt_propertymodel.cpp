@@ -375,7 +375,8 @@ GtPropertyModel::setObject(GtObject* obj, GtPropertyStructContainer& container)
 }
 
 void
-GtPropertyModel::setObjectImpl(GtObject* obj, GtPropertyStructContainer* container)
+GtPropertyModel::setObjectImpl(GtObject* obj,
+                               GtPropertyStructContainer* container)
 {
     // disconnect old object
     if (m_obj)
@@ -439,10 +440,11 @@ GtPropertyModel::setObjectImpl(GtObject* obj, GtPropertyStructContainer* contain
             }
         }
 
-        std::stable_sort(m_properties.begin(), m_properties.end(),
-                         [](GtPropertyCategoryItem* p1, GtPropertyCategoryItem* p2) {
-                             return getOrder(p1) < getOrder(p2);
-                         });
+        std::stable_sort(
+            m_properties.begin(), m_properties.end(),
+            [](GtPropertyCategoryItem* p1, GtPropertyCategoryItem* p2) {
+                return getOrder(p1) < getOrder(p2);
+            });
         return;
     }
 
@@ -458,8 +460,8 @@ GtPropertyModel::setObjectImpl(GtObject* obj, GtPropertyStructContainer* contain
 
     for (const auto& entry : *container)
     {
-        auto* cat = new GtPropertyCategoryItem(m_scope, container->entryPrefix(),
-                                               this);
+        auto* cat =
+            new GtPropertyCategoryItem(m_scope, container->entryPrefix(), this);
         cat->setIsContainer(true);
 
         if (container->getFlags() & GtPropertyStructContainer::ReadOnly)
