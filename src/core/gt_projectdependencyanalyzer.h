@@ -10,6 +10,7 @@
 
 #include "gt_core_exports.h"
 
+#include <QMap>
 #include <QSet>
 #include <QString>
 
@@ -21,16 +22,15 @@ class GtProject;
  * @brief The GtProjectDependencyAnalyzer class determines which modules
  * are used by the data of an open project.
  *
- * The analyzer is based on the current in-memory object tree of the
- * project, so that recently added or deleted objects are reflected
- * immediately. It answers the project usage part of the footprint
- * question:
+ * The analyzer combines persisted Project State declarations with the current
+ * object tree, so recently added or deleted objects are reflected immediately.
  *
  * - usedClassNames() returns the classes that currently occur in the
  *   project data. Dummy objects are reported with their original class
  *   names.
- * - directlyRequiredModuleIds() returns the modules that provide the used
- *   classes. The current object/factory module information is preferred;
+ * - directlyRequiredModuleIds() returns the owners of persisted Project State
+ *   Directories and the modules that provide the used classes. For classes,
+ *   the current object/factory module information is preferred;
  *   the persistent class-provider metadata of the project is used as
  *   fallback for classes whose providing module is currently not
  *   available. Classes without a module provider (e.g. core classes) do
@@ -45,8 +45,7 @@ class GtProject;
  * see @ref gt::Modules::requirementsFor.
  *
  * A stale entry in the project-wide class-provider manifest alone does not
- * make a module required; only currently used classes contribute direct
- * module dependencies.
+ * make a module required.
  *
  * @note The analyzer does not modify the project, its module selection or
  * its stored metadata.
@@ -74,8 +73,7 @@ public:
     GT_CORE_EXPORT const QSet<QString>& usedClassNames() const;
 
     /**
-     * @brief Returns the ids of the modules that directly provide classes
-     * used by the project.
+     * @brief Returns the module IDs for used classes and persisted state.
      * @return Directly required module ids
      */
     GT_CORE_EXPORT const QSet<QString>& directlyRequiredModuleIds() const;
@@ -94,6 +92,11 @@ public:
     GT_CORE_EXPORT const QSet<QString>& unknownUsedClassNames() const;
 
 private:
+    friend class GtProject;
+
+    GtProjectDependencyAnalyzer(const GtProject* project,
+                                const QMap<QString, QString>& stateDirectories);
+
     /// Private implementation
     class Impl;
 
