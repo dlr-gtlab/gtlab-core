@@ -94,9 +94,6 @@ transferPropertyConnectionsViaMapping(const GtTask& taskOrig, GtTask& taskCopy,
     {
         const auto sourceUuid = connection->sourceUuid();
         const auto targetUuid = connection->targetUuid();
-        gtDebug().verbose() << "Connection:" << connection->objectName()
-                            << sourceUuid << connection->sourceProp() << "->"
-                            << targetUuid << connection->targetProp();
         const bool sourceMapped = uuidMap.containsOriginalUuid(sourceUuid);
         const bool targetMapped = uuidMap.containsOriginalUuid(targetUuid);
 
