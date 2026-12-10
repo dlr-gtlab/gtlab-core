@@ -184,11 +184,9 @@ deepCopyTask(const GtTask& taskOrig, QStringList* warnings)
 {
     GtObjectUUIDMap uuidMap;
 
-    //TODO: copy will fire a gtError: "Property connection could not be established!   Source object not found! "
-    //During restoring from memento, GtTask::onObjectDataMerged() will trigger makeConnection() of each property connection
-    //This error needs to be suppressed, PR #1701 makes a suggestion for that
-    auto copiedTask = gt::unique_qobject_cast<GtTask>(
-        std::unique_ptr<GtObject>{taskOrig.copy(uuidMap)});
+    auto copiedTask =
+        gt::unique_qobject_cast<GtTask>(std::unique_ptr<GtObject>{taskOrig.copy(
+            uuidMap, GtObject::PropertyConnectionInitialization::Deferred)});
 
     if (!copiedTask)
     {

@@ -106,7 +106,10 @@ public:
         /// the object is not shown in the explorer widget in the GUI
         UserHidden = 64,
         ///  Whether the object should be saved as a own file
-        SaveAsOwnFile = 128
+        SaveAsOwnFile = 128,
+        /// Internal, temporary state during onObjectDataMerged().
+        /// Set by memento restoration; do not set manually.
+        DeferPropertyConnections = 256
     };
     Q_DECLARE_FLAGS(ObjectFlags, ObjectFlag)
 
@@ -208,6 +211,28 @@ public:
      * (e.g. Object Link) are copied unchanged.
      */
     GtObject* copy(GtObjectUUIDMap& uuidMap) const;
+
+    enum class PropertyConnectionInitialization
+    {
+        Automatic,
+        Deferred
+    };
+
+    /**
+     * @brief Low-level copy with configurable property connection initialization.
+     *
+     * Intended for specialized copy workflows, such as deepCopyTask(), that
+     * remap connection endpoints before establishing connections. For normal
+     * object copies, prefer copy(uuidMap).
+     *
+     * @param uuidMap Maps original UUIDs to copied UUIDs.
+     * @param initialization With Deferred, automatic connection initialization
+     * is skipped during restoration of the copied hierarchy. The caller must
+     * remap the endpoints and initialize the copied connections afterwards.
+     * @return The copied object, or nullptr on failure.
+     */
+    GtObject* copy(GtObjectUUIDMap& uuidMap,
+                   PropertyConnectionInitialization initialization) const;
 
     /**
      * @brief clone
@@ -806,6 +831,12 @@ protected:
     virtual void onObjectDataMerged();
 
     /**
+     * @brief Whether automatic property connection initialization is deferred
+     * during this object's current onObjectDataMerged() callback.
+     */
+    bool propertyConnectionInitializationDeferred() const;
+
+    /**
      * @brief Called after successfully applying/reverting a memento diff
      */
     virtual void onObjectDiffMerged();
@@ -851,13 +882,18 @@ private:
                                 QList<GtAbstractProperty*>& list) const;
 
     /**
-     * @brief renews child uuids recursively for all child objects
-     * @param parent parent object
-     */
-    /**
      * @brief Helper function for copying and cloning an object
+     * @param clone False renews child uuids recursively for all child objects
      */
-    GtObject* copyClone(bool clone, GtObjectUUIDMap* uuidMap) const;
+    GtObject* copyClone(bool clone, GtObjectUUIDMap* uuidMap,
+                        PropertyConnectionInitialization initialization) const;
+
+    /**
+     * @brief Callback after successfully merging to a parent object
+     * @param initialization
+     */
+    void notifyObjectDataMerged(
+        PropertyConnectionInitialization initialization);
 
     /**
      * @brief Converts the object into a dummy object

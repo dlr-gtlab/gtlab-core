@@ -11,6 +11,7 @@
 #include "gt_objectmemento.h"
 #include "gt_abstractobjectfactory.h"
 #include "gt_abstractproperty.h"
+#include "gt_finally.h"
 #include "gt_propertyfactory.h"
 #include "gt_logging.h"
 #include "gt_label.h"
@@ -239,7 +240,8 @@ GtObject::revertDiff(GtObjectMementoDiff& diff)
 }
 
 GtObject*
-GtObject::copyClone(bool cloneObject, GtObjectUUIDMap* uuidMap) const
+GtObject::copyClone(bool cloneObject, GtObjectUUIDMap* uuidMap,
+                    PropertyConnectionInitialization initialization) const
 {
     auto* fac = pimpl->factory;
 
@@ -265,22 +267,30 @@ GtObject::copyClone(bool cloneObject, GtObjectUUIDMap* uuidMap) const
         return nullptr;
     }
 
-    return memento.restore_unique(fac).release();
+    return memento.restoreObject(fac, initialization).release();
 }
 
 
 GtObject*
 GtObject::copy() const
 {
-    return copyClone(false, nullptr);
+    return copyClone(false, nullptr,
+                     PropertyConnectionInitialization::Automatic);
 }
 
 GtObject*
 GtObject::copy(GtObjectUUIDMap& uuidMap) const
 {
+    return copy(uuidMap, PropertyConnectionInitialization::Automatic);
+}
+
+GtObject*
+GtObject::copy(GtObjectUUIDMap& uuidMap,
+               PropertyConnectionInitialization initialization) const
+{
     uuidMap.clear();
 
-    auto* result = copyClone(false, &uuidMap);
+    auto* result = copyClone(false, &uuidMap, initialization);
 
     if(!result)
     {
@@ -293,7 +303,8 @@ GtObject::copy(GtObjectUUIDMap& uuidMap) const
 GtObject*
 GtObject::clone() const
 {
-    return copyClone(true, nullptr);
+    return copyClone(true, nullptr,
+                     PropertyConnectionInitialization::Automatic);
 }
 
 bool
@@ -1332,6 +1343,25 @@ GtObject::registerSilentProperty(GtAbstractProperty& property,
 {
     property.setCategory(cat);
     return registerSilentProperty(property);
+}
+
+void
+GtObject::notifyObjectDataMerged(
+    PropertyConnectionInitialization initialization)
+{
+    const bool wasDeferred = propertyConnectionInitializationDeferred();
+    const auto restoreInitialization = gt::finally([this, wasDeferred] {
+        setFlag(DeferPropertyConnections, wasDeferred);
+    });
+    setFlag(DeferPropertyConnections,
+            initialization == PropertyConnectionInitialization::Deferred);
+    onObjectDataMerged();
+}
+
+bool
+GtObject::propertyConnectionInitializationDeferred() const
+{
+    return pimpl->objectFlags.testFlag(DeferPropertyConnections);
 }
 
 void
