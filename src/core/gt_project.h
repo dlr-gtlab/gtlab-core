@@ -16,6 +16,7 @@
 #include <QStringList>
 #include <QMap>
 #include <memory>
+#include <vector>
 
 #include "gt_object.h"
 #include "gt_session.h"
@@ -49,6 +50,8 @@ class GT_CORE_EXPORT GtProject : public GtObject
     friend class GtSaveProjectHelper;
     friend class GtProjectUI;
     friend class GtProjectTestAccess;
+    friend class GtProjectAnalyzer;
+    friend class GtProjectDependencyAnalyzer;
 
 public:
     /**
@@ -374,6 +377,9 @@ private:
     /// Updates class-to-module mappings from the current object tree.
     void updateClassModuleIds();
 
+    /// Reads the objects to attach when opening the project.
+    GtObjectList readProjectObjects();
+
     /**
      * @brief readProcessData
      * @return
@@ -393,16 +399,40 @@ private:
     GtObjectList readModuleData();
 
     /**
+     * @brief Loads module project state and records errors while opening the project.
+     * @return Objects returned by successful loaders, ready for attachment.
+     */
+    std::vector<std::unique_ptr<GtObject>> readProjectState();
+
+    /**
+     * @brief Saves module project state and writes its directory declarations.
+     * @param source Project that supplies the saved declarations and files.
+     * Pass this project for a regular save or the original project for Save As.
+     * @param root Root element that receives the directory declarations.
+     * @param doc Document used to create the elements.
+     * @return true on success, including when there is no state to save.
+     */
+    bool saveProjectState(const GtProject& source, QDomElement& root,
+                          QDomDocument& doc);
+
+    /**
+     * @brief Returns the state load errors recorded when opening the project.
+     * @return Recorded errors, or an empty list if no load failed.
+     */
+    const QStringList& projectStateErrors() const;
+
+    /**
      * @brief saveModuleData
      * @return success
      */
     bool saveModuleData();
 
     /**
-     * @brief saveProjectOverallData
-     * @return success
+     * @brief Runs the module save hooks and writes the project manifest.
+     * @return true on success.
      */
     bool saveProjectOverallData();
+    bool saveProjectOverallData(const GtProject* duplicateSource);
 
     /**
      * @brief externalize all objects. If internalizeOnSave flag is set to true
@@ -474,7 +504,8 @@ private:
      * Unresolved dependencies preserve the previously stored footprint entries.
      * @return Project-specific footprint
      */
-    GtFootprint createProjectFootprint() const;
+    GtFootprint createProjectFootprint(const QDomElement& manifest,
+                                       const GtProject& source) const;
 };
 
 namespace gt {

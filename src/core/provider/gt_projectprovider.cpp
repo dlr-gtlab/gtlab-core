@@ -18,6 +18,7 @@
 #include "gt_xmlexpr.h"
 #include "gt_xmlutilities.h"
 #include "gt_processdata.h"
+#include "internal/gt_projectlayout.h"
 
 #include <QFile>
 #include <QDir>
@@ -192,7 +193,7 @@ GtProjectProvider::duplicateProject(const QString& newId,
     retval->markOpen();
     // Save module packages before publishing the updated project.gtlab manifest.
     const bool saved =
-        retval->saveModuleData() && retval->saveProjectOverallData();
+        retval->saveModuleData() && retval->saveProjectOverallData(tmpProject);
     retval->markClosed();
 
     if (!saved)
@@ -212,12 +213,28 @@ GtProjectProvider::duplicateExistingProject(const QDir& projectPath,
                                             const QDir& newProjectPath,
                                             const QString& newProjectName)
 {
-    // exluding backups
-    auto status = gt::project::copyProjectData(projectPath, newProjectPath,
-                                               gt::project::ForceOverwrite);
-
-    if (status != gt::filesystem::CopyStatus::Success)
+    const auto relative =
+        projectPath.relativeFilePath(newProjectPath.absolutePath());
+    const bool nested = !QDir::isAbsolutePath(relative) &&
+                        !relative.startsWith(QLatin1String("../")) &&
+                        relative != QLatin1String("..");
+    if (nested ||
+        (newProjectPath.exists() &&
+         !newProjectPath.isEmpty(QDir::AllEntries | QDir::Hidden |
+                                 QDir::System | QDir::NoDotAndDotDot)))
     {
+        gtError() << tr(
+            "Choose an empty directory outside the source project.");
+        return nullptr;
+    }
+
+    if (gt::project::copyProjectData(
+            projectPath, newProjectPath,
+            gt::project::detail::completeProjectCopy) !=
+        gt::filesystem::CopyStatus::Success)
+    {
+        gtError() << tr("Could not copy project from '%1' to '%2'.")
+                         .arg(projectPath.path(), newProjectPath.path());
         return nullptr;
     }
 

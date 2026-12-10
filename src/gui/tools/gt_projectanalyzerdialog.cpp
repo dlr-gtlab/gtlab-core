@@ -180,6 +180,17 @@ GtProjectAnalyzerDialog::GtProjectAnalyzerDialog(GtProjectAnalyzer* analyzer) :
                            tr("Incompatible Modules"));
         }
 
+        const auto& projectStateErrors = analyzer->projectStateErrors();
+        if (!projectStateErrors.isEmpty())
+        {
+            auto* errorList = new QListWidget;
+            errorList->setFrameStyle(QFrame::NoFrame);
+            errorList->setWordWrap(true);
+            errorList->addItems(projectStateErrors);
+            tabWidget()->addTab(errorList, gt::gui::icon::error(),
+                                tr("Project State"));
+        }
+
         // analyse unknown classes
         if (!analyzer->unknownClasses().isEmpty())
         {
@@ -203,7 +214,7 @@ GtProjectAnalyzerDialog::GtProjectAnalyzerDialog(GtProjectAnalyzer* analyzer) :
     if (m_tabWid)
     {
         QLabel* irregulInfo =
-                new QLabel(tr("Irregularities found in the project file:"));
+            new QLabel(tr("Irregularities found in the project:"));
         mLay->addWidget(irregulInfo);
 
         QSpacerItem* spacer = new QSpacerItem(10, 10, QSizePolicy::Expanding,
