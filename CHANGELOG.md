@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed restoring of sub properties in struct properties - #1679
 
 ### Added
+- Modules can persist project state independently of project packages using
+  `gt::registerProjectStateIO()`. - #1695
  - Added dynamic Object Link properties with automatic owner binding and persistence
    of the target UUID, allowed target classes and subclass policy. - #1699
  - Support to allow more customization of a collection - #1549
