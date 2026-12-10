@@ -17,6 +17,9 @@
 #include "gt_object.h"
 #include "gt_objectfactory.h"
 #include "gt_project.h"
+#include "gt_projectanalyzer.h"
+#include "gt_projectstateio.h"
+#include "internal/gt_projectstateio_p.h"
 #include "gt_projectprovider.h"
 #include "gt_label.h"
 #include "gt_labeldata.h"
@@ -30,7 +33,10 @@
 #include "gt_testhelper.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QUuid>
 #include <QIdentityProxyModel>
 #include <QPersistentModelIndex>
@@ -39,6 +45,7 @@
 #include "gt_styledmodel.h"
 
 #include <memory>
+#include <stdexcept>
 #include <utility>
 
 class ProjectUuidLinkObject : public GtObject
@@ -89,6 +96,14 @@ public:
 
 private:
     GtObjectLinkProperty m_link;
+};
+
+class ProjectStateCatalog : public GtObject
+{
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE ProjectStateCatalog() = default;
 };
 
 class TestCoreDataModel : public GtCoreDatamodel
@@ -391,6 +406,159 @@ TEST_F(ProjectLifecycleTest, duplicateIsPersistedAndReturnedClosed)
     EXPECT_EQ(duplicate->childCount<GtObject*>(), 0);
     EXPECT_TRUE(QFileInfo::exists(duplicatePath + QDir::separator() +
                                   GtProject::mainFilename()));
+}
+
+namespace
+{
+const auto stateModule = QStringLiteral("Example Module");
+const auto stateDirectory = QStringLiteral("module-state");
+const auto stateFile = QStringLiteral("catalog");
+
+QByteArray
+readStateFile(const QDir& dir, const QString& name)
+{
+    QFile file(dir.filePath(name));
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+}
+
+bool
+writeStateFile(const QDir& dir, const QString& name, const QByteArray& data)
+{
+    QSaveFile file(dir.filePath(name));
+    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() &&
+           file.commit();
+}
+
+gt::ProjectStateIO
+catalogStateIO()
+{
+    return {
+        stateDirectory,
+        [](const GtProject&, const QDir& source) -> gt::ProjectStateLoadResult {
+            auto catalog = std::make_unique<ProjectStateCatalog>();
+            catalog->setObjectName(
+                QString::fromUtf8(readStateFile(source, stateFile)));
+            catalog->setFactory(gtObjectFactory);
+            return {std::move(catalog), {}};
+        },
+        [](const GtProject& target, const QDir& destination) {
+            const auto* catalog =
+                target.findDirectChild<ProjectStateCatalog*>();
+            return catalog && destination.mkpath(QStringLiteral(".")) &&
+                   writeStateFile(destination, stateFile,
+                                  catalog->objectName().toUtf8());
+        }};
+}
+} // namespace
+
+TEST_F(ProjectLifecycleTest, validatesProjectStateIORegistration)
+{
+    gt::detail::ScopedProjectStateIORegistry registry;
+    auto io = catalogStateIO();
+    for (const auto* path : {"../outside", "state/sub", "Catalog", "state.data",
+                             "backup", "tasks"})
+    {
+        io.relativeDirectory = QString::fromLatin1(path);
+        EXPECT_FALSE(gt::registerProjectStateIO(stateModule, io));
+    }
+    ASSERT_TRUE(gt::registerProjectStateIO(stateModule, catalogStateIO()));
+    io.relativeDirectory = stateDirectory.toUpper();
+    EXPECT_FALSE(gt::registerProjectStateIO(stateModule, io));
+}
+
+TEST_F(ProjectLifecycleTest, savesAndCopiesProjectState)
+{
+    auto* project = createProject(QStringLiteral("Project State"));
+    ASSERT_NE(project, nullptr);
+    ASSERT_TRUE(gtDataModel->newProject(project, false));
+
+    const auto copyCatalog = [&] {
+        GtProjectProvider provider(project);
+        std::unique_ptr<GtProject> copy(provider.duplicateProject(
+            QStringLiteral("Copied State"),
+            gtTestHelper->newTempDir().absolutePath()));
+        EXPECT_NE(copy, nullptr);
+        return copy ? readStateFile(
+                          QDir(QDir(copy->path()).filePath(stateDirectory)),
+                          stateFile)
+                    : QByteArray{};
+    };
+    const QDir state(QDir(project->path()).filePath(stateDirectory));
+    {
+        gt::detail::ScopedProjectStateIORegistry registry;
+        ASSERT_TRUE(gtObjectFactory->registerClass(
+            ProjectStateCatalog::staticMetaObject, QStringLiteral("Core")));
+        ASSERT_TRUE(gt::registerProjectStateIO(stateModule, catalogStateIO()));
+        ASSERT_TRUE(gtDataModel->openProject(project));
+        auto* catalog = project->findDirectChild<ProjectStateCatalog*>();
+        ASSERT_NE(catalog, nullptr);
+        EXPECT_FALSE(state.exists());
+
+        catalog->setObjectName(QStringLiteral("Saved"));
+        ASSERT_TRUE(gtDataModel->saveProject(project));
+        ASSERT_TRUE(gtDataModel->closeProject(project));
+        ASSERT_TRUE(gtDataModel->openProject(project));
+        catalog = project->findDirectChild<ProjectStateCatalog*>();
+        ASSERT_NE(catalog, nullptr);
+        EXPECT_EQ(catalog->objectName(), QStringLiteral("Saved"));
+
+        catalog->setObjectName(QStringLiteral("Unsaved"));
+        EXPECT_EQ(copyCatalog(), "Unsaved");
+        ASSERT_TRUE(gtDataModel->closeProject(project));
+    }
+
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    EXPECT_EQ(project->findDirectChild<ProjectStateCatalog*>(), nullptr);
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    EXPECT_EQ(copyCatalog(), "Saved");
+    EXPECT_EQ(readStateFile(state, stateFile), "Saved");
+}
+
+TEST_F(ProjectLifecycleTest, protectsStateWhenCallbacksFail)
+{
+    gt::detail::ScopedProjectStateIORegistry registry;
+    bool failLoad = false;
+    bool failSave = false;
+    ASSERT_TRUE(gt::registerProjectStateIO(
+        stateModule,
+        {stateDirectory,
+         [&](const GtProject&, const QDir&) -> gt::ProjectStateLoadResult {
+             if (failLoad) throw std::runtime_error("invalid catalog");
+             return {};
+         },
+         [&](const GtProject&, const QDir& target) {
+             return !failSave && target.mkpath(QStringLiteral(".")) &&
+                    writeStateFile(target, stateFile, "Original");
+         }}));
+
+    auto* project = createProject(QStringLiteral("Failed State"));
+    ASSERT_NE(project, nullptr);
+    ASSERT_TRUE(gtDataModel->newProject(project, false));
+    const QDir root(project->path());
+    const QDir state(root.filePath(stateDirectory));
+    ASSERT_TRUE(state.mkpath(QStringLiteral(".")));
+    ASSERT_TRUE(writeStateFile(state, stateFile, "User data"));
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    EXPECT_EQ(readStateFile(state, stateFile), "User data");
+    ASSERT_TRUE(gtDataModel->closeProject(project));
+
+    ASSERT_TRUE(QFile::remove(state.filePath(stateFile)));
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    ASSERT_TRUE(writeStateFile(state, stateFile, "Unreadable"));
+    failSave = true;
+    EXPECT_FALSE(gtDataModel->saveProject(project));
+    ASSERT_TRUE(gtDataModel->closeProject(project));
+
+    failLoad = true;
+    failSave = false;
+    ASSERT_TRUE(gtDataModel->openProject(project));
+    const auto errors = GtProjectAnalyzer(project).projectStateErrors();
+    ASSERT_EQ(errors.size(), 1);
+    EXPECT_TRUE(errors.constFirst().contains(stateDirectory));
+    ASSERT_TRUE(gtDataModel->saveProject(project));
+    EXPECT_EQ(readStateFile(state, stateFile), "Unreadable");
 }
 
 TEST_F(ProjectLifecycleTest, duplicatePreservesTaskUuids)

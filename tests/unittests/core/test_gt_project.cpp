@@ -10,6 +10,7 @@
 #include "gt_abstractobjectfactory.h"
 #include "gt_objectgroup.h"
 #include "gt_processdata.h"
+#include "gt_projectprovider.h"
 #include "gt_taskgroup.h"
 #include "gt_xmlutilities.h"
 #include "internal/gt_projectio.h"
@@ -405,6 +406,157 @@ TEST(GtProject, copyProjectDataCopiesDirectory)
     EXPECT_TRUE(QFile::exists(destFile));
 }
 
+namespace
+{
+
+bool
+writeBackupTestFile(const QDir& root, const QString& name,
+                    const QByteArray& data)
+{
+    QFile file(root.filePath(name));
+    return root.mkpath(QFileInfo(file).path()) &&
+           file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
+
+QByteArray
+projectStateManifest(const QByteArray& declarations)
+{
+    return "<GTLAB projectname=\"Restore State\" "
+           "version=\"2.1.0\"><PROJECT-STATE>" +
+           declarations + "</PROJECT-STATE></GTLAB>";
+}
+
+} // namespace
+
+TEST(GtProject, backupRestoresCompleteProjectStateDirectories)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    const QDir root(temp.path());
+    const QByteArray state = R"(<DIRECTORY module="Example" path="state"/>)";
+    const auto manifest = projectStateManifest(state);
+    const auto mainFile = GtProject::mainFilename();
+    ASSERT_TRUE(writeBackupTestFile(root, mainFile, manifest));
+    ASSERT_TRUE(writeBackupTestFile(root, "state/.hidden", "original"));
+    ASSERT_TRUE(root.mkpath("state/empty"));
+    ASSERT_TRUE(writeBackupTestFile(root, "module/.values.h5", "old values"));
+    // A directory at the message path makes the optional message unwritable.
+    ASSERT_TRUE(root.mkpath(gt::project::backUpMessageFileName()));
+
+    TestProject project(temp.path());
+    project.createBackup(QStringLiteral("Backup message"));
+    const QDir backups(gt::project::backupDirPath(project));
+    const auto entries = backups.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    ASSERT_EQ(entries.size(), 1);
+    const QDir backup(backups.filePath(entries.first()));
+    EXPECT_TRUE(backup.exists("state/empty"));
+    EXPECT_TRUE(backup.exists("state/.hidden"));
+
+    ASSERT_TRUE(writeBackupTestFile(
+        root, mainFile,
+        projectStateManifest(
+            state + R"(<DIRECTORY module="Later" path="extra-state"/>)")));
+    ASSERT_TRUE(root.rmdir("state/empty"));
+    ASSERT_TRUE(writeBackupTestFile(root, "state/.hidden", "modified"));
+    ASSERT_TRUE(writeBackupTestFile(root, "state/new.data", "new"));
+    ASSERT_TRUE(writeBackupTestFile(root, "extra-state/new.data", "new"));
+    ASSERT_TRUE(writeBackupTestFile(root, "module/.values.h5", "new values"));
+    ASSERT_TRUE(writeBackupTestFile(root, "user/notes", "unrelated"));
+
+    ASSERT_EQ(project.restoreBackupFiles(entries.first()),
+              GtProject::RestoreStatus::Success);
+    QFile restored(root.filePath("state/.hidden"));
+    ASSERT_TRUE(restored.open(QIODevice::ReadOnly));
+    EXPECT_EQ(restored.readAll(), "original");
+    EXPECT_TRUE(root.exists("state/empty"));
+    EXPECT_FALSE(root.exists("state/new.data"));
+    EXPECT_FALSE(root.exists("extra-state"));
+    QFile auxiliary(root.filePath("module/.values.h5"));
+    ASSERT_TRUE(auxiliary.open(QIODevice::ReadOnly));
+    EXPECT_EQ(auxiliary.readAll(), "old values");
+    QFile unrelated(root.filePath("user/notes"));
+    ASSERT_TRUE(unrelated.open(QIODevice::ReadOnly));
+    EXPECT_EQ(unrelated.readAll(), "unrelated");
+    QFile projectFile(root.filePath(mainFile));
+    ASSERT_TRUE(projectFile.open(QIODevice::ReadOnly));
+    EXPECT_EQ(projectFile.readAll(), manifest);
+}
+
+TEST(GtProject, backupRestoreRollsBackProjectStateDirectory)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    const QDir root(temp.path());
+    const QDir backup(root.filePath("backup/invalid"));
+    const auto mainFile = GtProject::mainFilename();
+    const QByteArray declaration =
+        R"(<DIRECTORY module="Example" path="state"/>)";
+    const auto originalManifest = projectStateManifest(declaration);
+    ASSERT_TRUE(writeBackupTestFile(root, mainFile, originalManifest));
+    ASSERT_TRUE(writeBackupTestFile(root, "state/original.data", "original"));
+    ASSERT_TRUE(writeBackupTestFile(backup, mainFile,
+                                    "<GTLAB><PROJECT-STATE>" + declaration +
+                                        "</PROJECT-STATE></GTLAB>"));
+    ASSERT_TRUE(writeBackupTestFile(backup, "state/backup.data", "backup"));
+
+    TestProject project(temp.path());
+    EXPECT_EQ(project.restoreBackupFiles("invalid"),
+              GtProject::RestoreStatus::ErrorCopyFailed);
+    EXPECT_TRUE(root.exists("state/original.data"));
+    EXPECT_FALSE(root.exists("state/backup.data"));
+    QFile projectFile(root.filePath(mainFile));
+    ASSERT_TRUE(projectFile.open(QIODevice::ReadOnly));
+    EXPECT_EQ(projectFile.readAll(), originalManifest);
+    EXPECT_TRUE(project.isValid());
+}
+
+TEST(GtProject, restoreRefusesConflictingUndeclaredDirectory)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    const QDir root(temp.path());
+    const auto mainFile = GtProject::mainFilename();
+    ASSERT_TRUE(writeBackupTestFile(root, mainFile, projectStateManifest({})));
+    const QDir backup(root.filePath("backup/conflict"));
+    ASSERT_TRUE(writeBackupTestFile(
+        backup, mainFile,
+        projectStateManifest(R"(<DIRECTORY module="Example" path="state"/>)")));
+    ASSERT_TRUE(writeBackupTestFile(backup, "state/backup.data", "backup"));
+    ASSERT_TRUE(writeBackupTestFile(root, "state/user.data", "user"));
+
+    TestProject project(temp.path());
+    EXPECT_EQ(project.restoreBackupFiles("conflict"),
+              GtProject::RestoreStatus::ErrorCopyFailed);
+    EXPECT_TRUE(root.exists("state/user.data"));
+    EXPECT_FALSE(root.exists("state/backup.data"));
+}
+
+TEST(GtProject, restoreRefusesLinkedBackupFile)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    const QDir root(temp.path());
+    const QDir backup(root.filePath("backup/linked"));
+    const auto mainFile = GtProject::mainFilename();
+    ASSERT_TRUE(writeBackupTestFile(root, mainFile, projectStateManifest({})));
+    ASSERT_TRUE(
+        writeBackupTestFile(backup, mainFile, projectStateManifest({})));
+    ASSERT_TRUE(writeBackupTestFile(root, "example.gtmod", "current"));
+    const auto linked = backup.filePath("example.gtmod");
+    if (!QFile::link(root.filePath("example.gtmod"), linked) ||
+        !QFileInfo(linked).isSymLink())
+    {
+        GTEST_SKIP() << "File symlinks are unavailable";
+    }
+
+    TestProject project(temp.path());
+    EXPECT_EQ(project.restoreBackupFiles("linked"),
+              GtProject::RestoreStatus::ErrorCopyFailed);
+    QFile original(root.filePath("example.gtmod"));
+    ASSERT_TRUE(original.open(QIODevice::ReadOnly));
+    EXPECT_EQ(original.readAll(), "current");
+}
+
 TEST(GtProject, copyProjectDataSkipsBackupsWhenFlagNotSet)
 {
     QTemporaryDir srcDir;
@@ -427,6 +579,42 @@ TEST(GtProject, copyProjectDataSkipsBackupsWhenFlagNotSet)
 
     EXPECT_EQ(status, gt::filesystem::CopyStatus::Success);
     EXPECT_FALSE(QFile::exists(dstDir.path() + "/backup/GTlabBackUpMessage.md"));
+}
+
+TEST(GtProject, duplicateExistingProjectPreservesCompleteState)
+{
+    QTemporaryDir sourceDir;
+    QTemporaryDir targetDir;
+    ASSERT_TRUE(sourceDir.isValid());
+    ASSERT_TRUE(targetDir.isValid());
+    const QDir source(sourceDir.path());
+    const QDir target(targetDir.path());
+    const auto manifest = projectStateManifest(
+        R"(<DIRECTORY module="Unavailable Module" path="state"/>)");
+    ASSERT_TRUE(
+        writeBackupTestFile(source, GtProject::mainFilename(), manifest));
+    ASSERT_TRUE(writeBackupTestFile(source, "state/.hidden", "catalog data"));
+    ASSERT_TRUE(source.mkpath("state/empty"));
+    ASSERT_TRUE(
+        writeBackupTestFile(source, "backup/snapshot/data", "obsolete"));
+
+    ASSERT_TRUE(writeBackupTestFile(target, "state/user.data", "keep"));
+    EXPECT_EQ(GtProjectProvider::duplicateExistingProject(
+                  source, target, QStringLiteral("Conflicting Copy")),
+              nullptr);
+    EXPECT_TRUE(target.exists("state/user.data"));
+    EXPECT_FALSE(target.exists("state/.hidden"));
+    ASSERT_TRUE(QDir(target.filePath("state")).removeRecursively());
+
+    auto copy = GtProjectProvider::duplicateExistingProject(
+        source, target, QStringLiteral("Upgrade Copy"));
+    ASSERT_NE(copy, nullptr);
+    EXPECT_EQ(copy->objectName(), QStringLiteral("Upgrade Copy"));
+    QFile data(target.filePath("state/.hidden"));
+    ASSERT_TRUE(data.open(QIODevice::ReadOnly));
+    EXPECT_EQ(data.readAll(), "catalog data");
+    EXPECT_TRUE(QFileInfo(target.filePath("state/empty")).isDir());
+    EXPECT_FALSE(target.exists("backup"));
 }
 
 TEST(GtProject, copyProjectDataIncludesBackupsWithFlag)
