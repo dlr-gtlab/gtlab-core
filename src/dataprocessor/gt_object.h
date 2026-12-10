@@ -107,7 +107,8 @@ public:
         UserHidden = 64,
         ///  Whether the object should be saved as a own file
         SaveAsOwnFile = 128,
-        /// defer property connection initialization during onObjectDataMerged()
+        /// Internal, temporary state during onObjectDataMerged().
+        /// Set by memento restoration; do not set manually.
         DeferPropertyConnections = 256
     };
     Q_DECLARE_FLAGS(ObjectFlags, ObjectFlag)
@@ -218,11 +219,17 @@ public:
     };
 
     /**
-     * @brief Copies the object and records new UUIDs as in copy(uuidMap).
+     * @brief Low-level copy with configurable property connection initialization.
+     *
+     * Intended for specialized copy workflows, such as deepCopyTask(), that
+     * remap connection endpoints before establishing connections. For normal
+     * object copies, prefer copy(uuidMap).
+     *
      * @param uuidMap Maps original UUIDs to copied UUIDs.
-     * @param initialization Whether to defer automatic property connection
-     * initialization for the copied hierarchy. With Deferred, the caller is
-     * responsible for initializing the connections after remapping endpoints.
+     * @param initialization With Deferred, automatic connection initialization
+     * is skipped during restoration of the copied hierarchy. The caller must
+     * remap the endpoints and initialize the copied connections afterwards.
+     * @return The copied object, or nullptr on failure.
      */
     GtObject* copy(GtObjectUUIDMap& uuidMap,
                    PropertyConnectionInitialization initialization) const;
