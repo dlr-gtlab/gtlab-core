@@ -60,12 +60,20 @@ GtRunnable::run()
         // diagnostics only, e.g. legacy project access warnings
         GtProcessComponentExecutionScope componentScope(pc);
 
+        try
+        {
+            success = pc->exec();
+        }
+        catch (...)
+        {
+            success = false;
+        }
+
         // success
-        if (pc->exec()) continue;
+        if (success) continue;
 
         // failure
-        gtError() << "Calculator execution failed!";
-        success = false;
+        gtError() << tr("Calculator execution failed!");
 
         auto const tasks = pc->findChildren<GtTask*>();
 
