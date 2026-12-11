@@ -397,20 +397,32 @@ GtGuiModuleLoader::insert(GtModuleInterface* plugin)
     // contains dynamic linked mdi classes
     if (mdip && !gtApp->batchMode())
     {
-        bool success = true;
         gtPostTemplateFactory->registerClasses(mdip->postItems(),
                                                plugin->ident());
 
         gtPostTemplateFactory->registerPlots(mdip->postPlots(),
                                              plugin->ident());
 
-        success &= GtGuiFactory::instance().registerGuiItems(mdip->mdiItems(),
+        bool success = true;
+        success = GtGuiFactory::instance().registerGuiItems(mdip->mdiItems(),
                                                              plugin->ident());
-        assert(success && "registering gui items failed");
+        if (!success)
+        {
+            gtError() << QObject::tr("Module '%1' loaded only partially:")
+                             .arg(plugin->ident())
+                      << GtGuiFactory::instance().lastError();
+            assert(!"Module loaded only partially!");
+        }
 
-        success &= GtGuiFactory::instance().registerDockWidgets(
+        success = GtGuiFactory::instance().registerDockWidgets(
             mdip->dockWidgets(), plugin->ident());
-        assert(success && "registering dock widgets failed");
+        if (!success)
+        {
+            gtError() << QObject::tr("Module '%1' loaded only partially:")
+                             .arg(plugin->ident())
+                      << GtGuiFactory::instance().lastError();
+            assert(!"Module loaded only partially!");
+        }
 
         QMap<const char*, QMetaObject> uis = mdip->uiItems();
 
