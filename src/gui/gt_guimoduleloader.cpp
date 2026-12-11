@@ -405,7 +405,7 @@ GtGuiModuleLoader::insert(GtModuleInterface* plugin)
 
         bool success = true;
         success = GtGuiFactory::instance().registerGuiItems(mdip->mdiItems(),
-                                                             plugin->ident());
+                                                            plugin->ident());
         if (!success)
         {
             gtError() << QObject::tr("Module '%1' loaded only partially:")

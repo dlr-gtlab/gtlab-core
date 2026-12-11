@@ -60,7 +60,7 @@ GtMdiLauncher::registerCollection(const QString& str,
 }
 
 bool
-GtMdiLauncher::registerMdiWidgets(const QList<QMetaObject> &mdiItems)
+GtMdiLauncher::registerMdiWidgets(const QList<QMetaObject>& mdiItems)
 {
     // GuiFactory registers objects names previously registered here
     return gt::areDefaultConstructible(mdiItems);

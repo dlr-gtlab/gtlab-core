@@ -218,8 +218,7 @@ protected:
      * @param subWin
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "Bi replacement planned. Edit `widget()`.")
-    // cppcheck-suppress functionStatic
-    void setSubWin(QWidget* subWin);
+    void setSubWin(QWidget* subWin); // cppcheck-suppress functionStatic
 
     /**
      * @brief registerShortCut

@@ -62,6 +62,7 @@ public:
      * @brief Closes all active MDI items.
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::closeAll`")
+    // cppcheck-suppress functionStatic
     void closeAll()
     {
         GtGuiLauncher::instance().closeAll();
@@ -74,6 +75,7 @@ public:
      * @return true on success
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "No replacement. No longer registers names.")
+    // cppcheck-suppress functionStatic
     bool registerMdiWidgets(const QList<QMetaObject>& mdiItems);
 
     /**
@@ -83,6 +85,7 @@ public:
      * @return The name. Returns the class name, if the menu name is not known
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::openWithMenuName`")
+    // cppcheck-suppress functionStatic
     QString mdiOpenWithName(const QString& classname) const
     {
         return GtGuiFactory::instance().openWithMenuName(classname);
@@ -93,6 +96,7 @@ public:
      * @return
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::knownDockWidgets`")
+    // cppcheck-suppress functionStatic
     QStringList dockWidgetIds()
     {
         return GtGuiFactory::instance().knownDockWidgets();
@@ -104,6 +108,7 @@ public:
      * @return dock widget meta object
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::dockWidget`")
+    // cppcheck-suppress functionStatic
     QMetaObject dockWidget(const QString& id)
     {
         const QMetaObject* dock = GtGuiFactory::instance().dockWidget(id);
@@ -115,6 +120,7 @@ public:
      * @return
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtCollectionRegistry::collectionIds`")
+    // cppcheck-suppress functionStatic
     QStringList collectionIds()
     {
         return GtCollectionRegistry::instance().collectionIds();
@@ -126,6 +132,7 @@ public:
      * @return
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtCollectionRegistry::collectionIcon`")
+    // cppcheck-suppress functionStatic
     QIcon collectionIcon(const QString& id)
     {
         return GtCollectionRegistry::instance().collectionIcon(id);
@@ -138,6 +145,7 @@ public:
      */
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtCollectionRegistry::collectionStructure`")
+    // cppcheck-suppress functionStatic
     QMap<QString, QMetaType::Type> collectionStructure(const QString& id)
     {
         return GtCollectionRegistry::instance().collectionStructure(id);
@@ -149,6 +157,7 @@ public:
      * @return
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtCollectionRegistry::collection`")
+    // cppcheck-suppress functionStatic
     GtCollectionInterface* collection(const QString& id)
     {
         return GtCollectionRegistry::instance().collection(id);
@@ -158,6 +167,7 @@ public:
      * @brief Calls print routine of current mdi window.
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::printCurrentWindow`")
+    // cppcheck-suppress functionStatic
     void printCurrentWindow()
     {
         return GtGuiLauncher::instance().printCurrentWindow();
@@ -168,6 +178,7 @@ public:
      * @param subWindow
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::print`")
+    // cppcheck-suppress functionStatic
     void print(QWidget* widget)
     {
         return GtGuiLauncher::instance().print(widget);
@@ -179,6 +190,7 @@ public:
      */
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtGuiLauncher::isCurrentWindowPrintable`")
+    // cppcheck-suppress functionStatic
     bool isCurrentWindowPrintable() const
     {
         return GtGuiLauncher::instance().isCurrentWindowPrintable();
@@ -190,6 +202,7 @@ public:
      * @return Is printable
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::isPrintable`")
+    // cppcheck-suppress functionStatic
     bool isPrintable(QWidget* widget) const
     {
         return GtGuiLauncher::instance().isPrintable(widget);
@@ -204,6 +217,7 @@ public:
      * @return The list of actions
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::toolbarActions`")
+    // cppcheck-suppress functionStatic
     std::vector<GtQmlAction*> toolbarActions(QWidget* widget) const
     {
         return GtGuiLauncher::instance().toolbarActions(widget);
@@ -217,6 +231,7 @@ public:
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtGuiFactory::registerDockWidget` "
                              "(no longer public API)")
+    // cppcheck-suppress functionStatic
     bool registerDockWidget(QMetaObject metaObj);
 
     /** DEPRECATED API **/
@@ -306,6 +321,7 @@ public slots:
      * already.
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::open`")
+    // cppcheck-suppress functionStatic
     GtMdiItem* open(const QString& className, GtObject* data = nullptr,
                     const QString& customId = QString())
     {
@@ -327,9 +343,11 @@ public slots:
      * already.
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::open`")
+    // cppcheck-suppress functionStatic
     GtMdiItem* open(const QString& className, const QString& customId)
     {
-        return GtGuiLauncher::instance().legacyOpen(className, nullptr, customId);
+        return GtGuiLauncher::instance().legacyOpen(className, nullptr,
+                                                    customId);
     }
 
 protected:
@@ -339,6 +357,7 @@ protected:
      * @return
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::isKnownDockWidget`")
+    // cppcheck-suppress functionStatic
     bool dockWidgetsExist(const QList<QMetaObject>& metaData);
 
     /**
@@ -349,6 +368,7 @@ protected:
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtGuiFactory::registerDockWidgets` "
                              "(no longer public API)")
+    // cppcheck-suppress functionStatic
     bool registerDockWidgets(const QList<QMetaObject>& metaData);
 
     /**
@@ -360,6 +380,7 @@ protected:
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtCollectionRegistry::registerCollection` "
                              "(no longer public API)")
+    // cppcheck-suppress functionStatic
     bool registerCollection(const QString& str, GtCollectionInterface* coll);
 
 private:
