@@ -343,3 +343,115 @@ TEST_F(GtProcessComponentCrossRootMoveTest,
     EXPECT_DOUBLE_EQ(target->prop3()->getVal(), 42.0);
     EXPECT_DOUBLE_EQ(oldTarget->prop3()->getVal(), 42.0);
 }
+
+// moveComponent() is the model entry point used by the process dock's built-in
+// "Move element" actions. These tests drive it directly with the same row math
+// the dock methods compute and verify the resulting child order for each move
+// direction, including the same-parent down-move that must not crash.
+TEST(GtProcessComponentModelTest,
+     moveComponentUpWithinTaskReorders)
+{
+    GtTaskGroup group;
+    auto* task = new TestTaskWithProperty;
+    group.appendChild(task);
+
+    auto* calcA = new TestGtCalculator;
+    auto* calcB = new TestGtCalculator;
+    auto* calcC = new TestGtCalculator;
+    task->appendChild(calcA);
+    task->appendChild(calcB);
+    task->appendChild(calcC);
+
+    ProcessDropDataModel dataModel(group);
+    GtProcessComponentModel processModel;
+    processModel.setSourceModel(&dataModel);
+
+    // Mirrors moveProcessComponentUp: destination row is source row - 1.
+    ASSERT_TRUE(processModel.moveComponent(*calcB, task, 0));
+
+    const QList<GtProcessComponent*> expected{calcB, calcA, calcC};
+    EXPECT_EQ(task->findDirectChildren<GtProcessComponent*>(), expected);
+}
+
+TEST(GtProcessComponentModelTest,
+     moveComponentDownWithinTaskReorders)
+{
+    GtTaskGroup group;
+    auto* task = new TestTaskWithProperty;
+    group.appendChild(task);
+
+    auto* calcA = new TestGtCalculator;
+    auto* calcB = new TestGtCalculator;
+    auto* calcC = new TestGtCalculator;
+    task->appendChild(calcA);
+    task->appendChild(calcB);
+    task->appendChild(calcC);
+
+    ProcessDropDataModel dataModel(group);
+    GtProcessComponentModel processModel;
+    processModel.setSourceModel(&dataModel);
+
+    // Mirrors moveProcessComponentDown: the model removes the source row first
+    // and then inserts with a destinationChild - count adjustment, so the dock
+    // requests destinationRow = sourceRow + 2 to move one position down.
+    const int sourceRow = calcB->childNumber();
+    ASSERT_NO_FATAL_FAILURE(
+        ASSERT_TRUE(processModel.moveComponent(*calcB, task, sourceRow + 2)));
+
+    const QList<GtProcessComponent*> expected{calcA, calcC, calcB};
+    EXPECT_EQ(task->findDirectChildren<GtProcessComponent*>(), expected);
+}
+
+TEST(GtProcessComponentModelTest,
+     moveComponentToParentMovesToSiblingOfParent)
+{
+    GtTaskGroup group;
+    auto* higherTask = new TestTaskWithProperty;
+    auto* parentTask = new TestTaskWithProperty;
+    group.appendChild(higherTask);
+    higherTask->appendChild(parentTask);
+
+    auto* calc = new TestGtCalculator;
+    parentTask->appendChild(calc);
+
+    ProcessDropDataModel dataModel(group);
+    GtProcessComponentModel processModel;
+    processModel.setSourceModel(&dataModel);
+
+    // Mirrors moveProcessComponentToParent: destination is the grandparent at
+    // the parent's row, so the calculator becomes a sibling of its parent.
+    ASSERT_TRUE(processModel.moveComponent(*calc, higherTask,
+                                           parentTask->childNumber()));
+
+    const QList<GtProcessComponent*> higherChildren =
+        higherTask->findDirectChildren<GtProcessComponent*>();
+    ASSERT_EQ(higherChildren.size(), 2);
+    EXPECT_EQ(higherChildren.at(0), calc);
+    EXPECT_EQ(higherChildren.at(1), parentTask);
+    EXPECT_EQ(calc->parentObject(), higherTask);
+}
+
+TEST(GtProcessComponentModelTest,
+     moveComponentToNextSubTaskMovesIntoSiblingTask)
+{
+    GtTaskGroup group;
+    auto* parentTask = new TestTaskWithProperty;
+    auto* siblingTask = new TestTaskWithProperty;
+    group.appendChild(parentTask);
+    group.appendChild(siblingTask);
+
+    auto* calc = new TestGtCalculator;
+    parentTask->appendChild(calc);
+
+    ProcessDropDataModel dataModel(group);
+    GtProcessComponentModel processModel;
+    processModel.setSourceModel(&dataModel);
+
+    // Mirrors moveProcessComponentToNextSubTask: destination is the next
+    // sibling task at row 0.
+    ASSERT_TRUE(processModel.moveComponent(*calc, siblingTask, 0));
+
+    EXPECT_EQ(calc->parentObject(), siblingTask);
+    ASSERT_EQ(parentTask->findDirectChildren<GtProcessComponent*>().size(), 0);
+    ASSERT_EQ(siblingTask->findDirectChildren<GtProcessComponent*>().size(), 1);
+}

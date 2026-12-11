@@ -103,6 +103,21 @@ protected:
                       int row, int column,
                       const QModelIndex& destinationIndex) override;
 
+public:
+    /**
+     * @brief Moves the given process component to a destination parent row.
+     * It mirrors drag and drop: the moved object is resolved from mime data,
+     * the row move is performed (emitting the signals that drive the undo
+     * command) and property connections are handled for cross-root moves.
+     * @param obj Component to move.
+     * @param destinationParent Destination parent object.
+     * @param row Destination row within the destination parent's children.
+     *        A negative value nests the component as the last child.
+     * @return True on success.
+     */
+    bool moveComponent(GtProcessComponent& obj,
+                       GtObject* destinationParent, int row);
+
     /**
      * @brief Returns the item flags for the given index.
      * @param Model index

@@ -23,6 +23,7 @@
 #include "gt_searchwidget.h"
 #include "gt_task.h"
 #include "gt_calculator.h"
+#include "gt_processcomponent.h"
 #include "gt_processfactory.h"
 #include "gt_objectmemento.h"
 #include "gt_processwizard.h"
@@ -44,6 +45,7 @@
 #include "gt_textfilterdelegate.h"
 #include "gt_deleteitemmessagebox.h"
 #include "gt_objectui.h"
+#include "gt_objectuiactiongroup.h"
 #include "gt_stylesheets.h"
 #include "gt_importmenu.h"
 #include "gt_propertyconnectionfunctions.h"
@@ -339,6 +341,15 @@ GtProcessDock::GtProcessDock()
     registerShortCut("runProcess", QKeySequence(Qt::CTRL | Qt::Key_R));
     registerShortCut("unskipProcess", QKeySequence(Qt::CTRL | Qt::Key_T));
     registerShortCut("skipProcess", QKeySequence(Qt::CTRL | Qt::Key_G));
+
+    registerShortCut("moveProcessComponentUp",
+                     QKeySequence(Qt::CTRL | Qt::Key_Up));
+    registerShortCut("moveProcessComponentDown",
+                     QKeySequence(Qt::CTRL | Qt::Key_Down));
+    registerShortCut("moveProcessComponentToParent",
+                     QKeySequence(Qt::CTRL | Qt::Key_Left));
+    registerShortCut("moveProcessComponentToNextSubTask",
+                     QKeySequence(Qt::CTRL | Qt::Key_Right));
 
     // udpate executor
     onExecutorChanged(&gt::currentProcessExecutor());
@@ -1382,6 +1393,117 @@ GtProcessDock::processContextMenu(GtProcessComponent& obj,
 
     menu.addSeparator();
 
+    // move element group
+    auto moveUp = gt::gui::makeAction(tr("Move up"), [this, &obj](GtObject*){
+                       moveProcessComponentUp(obj);
+                   })
+                       .setIcon(gt::gui::icon::arrowUp())
+                       .setShortCut(getShortCut(
+                                   QStringLiteral("moveProcessComponentUp")))
+                       .setVerificationMethod([this, &obj](GtObject*){
+                           const int row = obj.childNumber();
+                           const int count = static_cast<int>(
+                               obj.parentObject()->findDirectChildren().size());
+
+                           return row > 0 && row < count;
+                       });
+
+    auto moveDown = gt::gui::makeAction(tr("Move down"), [this, &obj](GtObject*){
+                         moveProcessComponentDown(obj);
+                     })
+                         .setIcon(gt::gui::icon::arrowDown())
+                         .setShortCut(getShortCut(
+                                     QStringLiteral("moveProcessComponentDown")))
+                         .setVerificationMethod([this, &obj](GtObject*){
+                             GtObject* parent = obj.parentObject();
+                             if (!parent)
+                             {
+                                 return false;
+                             }
+
+                             const int row = obj.childNumber();
+                             const int count = static_cast<int>(
+                                 parent->findDirectChildren().size());
+
+                             return row >= 0 && row < count - 1;
+                         });
+
+    auto moveToParent = gt::gui::makeAction(tr("Move to parent"), [this, &obj](
+                                                                       GtObject*){
+                             moveProcessComponentToParent(obj);
+                         })
+                             .setIcon(gt::gui::icon::arrowLeft())
+                             .setShortCut(getShortCut(
+                                         QStringLiteral(
+                                             "moveProcessComponentToParent")))
+                             .setVerificationMethod([this, &obj](GtObject*){
+                                 GtObject* parent = obj.parentObject();
+                                 if (!parent || !qobject_cast<GtTask*>(parent))
+                                 {
+                                     return false;
+                                 }
+
+                                 // the higher task must exist and must not be a root task, i.e. the
+                                 // moved component must not already be a direct child of a root task
+                                 GtObject* grandparent = parent->parentObject();
+
+                                 return qobject_cast<GtTask*>(grandparent) != nullptr;
+                             });
+
+    auto moveToNextSubTask = gt::gui::makeAction(tr("Move to next sub-task"), [
+                                                                                   this, &obj](GtObject*){
+                                  moveProcessComponentToNextSubTask(obj);
+                              })
+                                  .setIcon(gt::gui::icon::arrowRight())
+                                  .setShortCut(getShortCut(
+                                              QStringLiteral(
+                                                  "moveProcessComponentToNextSubTask")))
+                                  .setVerificationMethod([this, &obj](GtObject*){
+                                      GtObject* parent = obj.parentObject();
+                                      if (!parent)
+                                      {
+                                          return false;
+                                      }
+
+                                      const int currentPosition = obj.childNumber();
+
+                                      // there must be a following sibling task to move into
+                                      foreach(auto* sibling,
+                                             parent->findDirectChildren<GtProcessComponent*>())
+                                      {
+                                          if (sibling->childNumber() <=
+                                              currentPosition)
+                                          {
+                                              continue;
+                                          }
+
+                                          if (!qobject_cast<GtTask*>(sibling))
+                                          {
+                                              continue;
+                                          }
+
+                                          return true;
+                                      }
+
+                                      return false;
+                                  });
+
+    // wrap the four move actions in a separate action group submenu
+    auto moveGroup = gt::gui::makeActionGroup(tr("Move"));
+    moveGroup.setIcon(gt::gui::icon::cursorMove());
+    moveGroup.addAction(moveUp);
+    moveGroup.addAction(moveDown);
+    moveGroup.addAction(moveToParent);
+    moveGroup.addAction(moveToNextSubTask);
+
+    QMenu* moveSubmenu = new QMenu(moveGroup.name(), &menu);
+    moveSubmenu->setIcon(moveGroup.icon());
+    gt::gui::addToMenu(moveGroup.actions(), *moveSubmenu, &obj);
+
+    menu.addMenu(moveSubmenu);
+
+    menu.addSeparator();
+
     // importer menu
     if (auto* imenu = gt::gui::addImportMenu(menu, obj))
     {
@@ -2251,6 +2373,107 @@ void
 GtProcessDock::onRowsMoved()
 {
     gtApp->endCommand(m_command);
+}
+
+void
+GtProcessDock::moveProcessComponentUp(GtProcessComponent& obj)
+{
+    GtObject* parent = obj.parentObject();
+    if (!parent)
+    {
+        return;
+    }
+
+    const auto siblings = parent->findDirectChildren();
+    const int row = obj.childNumber();
+
+    if (row <= 0 || row >= siblings.size())
+    {
+        return;
+    }
+
+    const int destinationRow = row - 1;
+
+    m_model->moveComponent(obj, parent, destinationRow);
+}
+
+void
+GtProcessDock::moveProcessComponentDown(GtProcessComponent& obj)
+{
+    GtObject* parent = obj.parentObject();
+    if (!parent)
+    {
+        return;
+    }
+
+    const auto siblings = parent->findDirectChildren();
+    const int row = obj.childNumber();
+
+    if (row < 0 || row >= siblings.size() - 1)
+    {
+        return;
+    }
+
+    const int destinationRow = row + 2;
+
+    m_model->moveComponent(obj, parent, destinationRow);
+}
+
+void
+GtProcessDock::moveProcessComponentToParent(GtProcessComponent& obj)
+{
+    GtObject* parent = obj.parentObject();
+    if (!parent)
+    {
+        return;
+    }
+
+    // the parent of the moved component (i.e. the higher task)
+    GtObject* grandparent = parent->parentObject();
+    if (!qobject_cast<GtTask*>(grandparent))
+    {
+        return;
+    }
+
+    const int destinationRow = parent->childNumber();
+
+    m_model->moveComponent(obj, grandparent, destinationRow);
+}
+
+void
+GtProcessDock::moveProcessComponentToNextSubTask(GtProcessComponent& obj)
+{
+    GtObject* parent = obj.parentObject();
+    if (!parent)
+    {
+        return;
+    }
+
+    const auto siblings = parent->findDirectChildren();
+    const int currentRow = obj.childNumber();
+
+    // look for the next sibling that is a task
+    int nextSibling = currentRow + 1;
+    while (nextSibling < siblings.size() &&
+           !qobject_cast<GtTask*>(siblings[nextSibling]))
+    {
+        ++nextSibling;
+    }
+
+    if ( nextSibling >= siblings.size())
+    {
+        return;
+    }
+
+    auto* newRoot = qobject_cast<GtTask*>(siblings[nextSibling]);
+    if (!newRoot)
+    {
+        return;
+    }
+
+    const int destinationRow = 0;
+
+    m_model->moveComponent(obj, newRoot, destinationRow);
 }
 
 void

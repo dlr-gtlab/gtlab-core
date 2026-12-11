@@ -652,6 +652,33 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
     return true;
 }
 
+bool
+GtProcessComponentModel::moveComponent(GtProcessComponent& obj,
+                                       GtObject* destinationParent, int row)
+{
+    // build mime data from the object to move, preserving its UUID
+    std::unique_ptr<QMimeData> mimeData(
+        gtDataModel->mimeDataFromObject(&obj, false));
+    if (!mimeData)
+    {
+        gtError() << tr("Could not create mime data for moving object!");
+
+        return false;
+    }
+
+    // resolve the destination index of the destination parent
+    const QModelIndex destinationIndex =
+        gtDataModel->indexFromObject(destinationParent);
+    if (!destinationIndex.isValid())
+    {
+        return false;
+    }
+
+    // perform the move exactly like a drag and drop
+    return dropMimeData(mimeData.get(), Qt::MoveAction, row, 0,
+                        destinationIndex);
+}
+
 Qt::ItemFlags
 GtProcessComponentModel::flags(const QModelIndex& index) const
 {

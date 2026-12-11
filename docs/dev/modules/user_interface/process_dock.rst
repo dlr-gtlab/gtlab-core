@@ -56,8 +56,29 @@ it receives the current task group. Register it from ``MyModule::init()`` and
 pass the module interface as the owner so invokable callbacks use the module
 object as their parent.
 
-Context actions
----------------
+Built-in move actions
+----------------------
+
+The built-in **Processes** page adds a *Move element* group to a process
+component's context menu with the entries **Move 1 up**, **Move 1 down**,
+**Move to parent**, and **Move to next sub-task**. These re-arrange elements
+without relying on drag and drop.
+
+* **Move 1 up** / **Move 1 down** re-order the component within its current
+  hierarchy level. They are only enabled when a visible sibling exists above or
+  below.
+* **Move to parent** moves a sub-task before its current parent in the higher
+  task. It is only enabled for a sub-task whose parent is not a root task.
+* **Move to next sub-task** moves a calculator into the next available child
+  task of its current parent. It is only enabled for a calculator whose parent
+  has a child task.
+
+Moving a component to a new root task transfers the property connections that
+refer only to components inside the moved subtree and drops the connections
+that would be lost, mirroring the drag and drop behavior.
+
+Add actions
+-----------
 
 An action in a process component's context menu receives the clicked process
 component. Register it from the same ``MyModule::init()`` hook.
