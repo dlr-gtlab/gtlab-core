@@ -107,6 +107,7 @@ GtApplication::restartRequested() const
 void
 GtApplication::initMdiLauncher()
 {
+    GT_REMOVAL_GUARD(2, 2, "MdiLauncher no longer needed")
     gtMdiLauncher;
 }
 
