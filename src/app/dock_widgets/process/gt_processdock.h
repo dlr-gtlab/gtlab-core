@@ -278,6 +278,18 @@ private:
      */
     void deleteProcessComponent(GtObject* obj);
 
+    struct MoveDestination
+    {
+        GtObject* parent = nullptr;
+        int row = 0;
+    };
+
+    MoveDestination processMoveDestination(GtProcessComponent& component,
+                                           Qt::Key direction);
+    void moveProcessComponent(GtProcessComponent& component, Qt::Key direction);
+
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
     /**
      * @brief keyPressEvent
      * @param event - key press event to handle

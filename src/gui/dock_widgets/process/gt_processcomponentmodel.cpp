@@ -472,7 +472,7 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
         return false;
     }
 
-    if (!destinationIndex.isValid())
+    if (!destinationIndex.isValid() || destinationIndex.model() != this)
     {
         return false;
     }
@@ -589,6 +589,13 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
         return false;
     }
 
+    const int destinationRowCount = rowCount(destinationIndex);
+    const int destinationRow = row < 0 ? destinationRowCount : row;
+    if (destinationRow > destinationRowCount)
+    {
+        return false;
+    }
+
     auto pCompMoved = qobject_cast<GtProcessComponent*>(droppedObject);
 
     std::optional<gt::process::PropertyConnectionMovePlan> movePlanReturn;
@@ -601,35 +608,18 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
     }
 
 
-    if (row >= 0)
+    if (!beginMoveRows(droppedObjectParentIndex, droppedObjectSrcRow,
+                       droppedObjectSrcRow, destinationIndex, destinationRow))
     {
-        beginMoveRows(droppedObjectParentIndex, droppedObjectSrcRow,
-                      droppedObjectSrcRow, destinationIndex, row);
-
-        if (!moveRow(droppedObjectParentIndex, droppedObjectSrcRow,
-                     destinationIndex, row))
-        {
-            gtDebug() << tr("Move rows failed!");
-
-            return false;
-        }
-
+        return false;
     }
-    else
+
+    if (!moveRow(droppedObjectParentIndex, droppedObjectSrcRow,
+                 destinationIndex, destinationRow))
     {
-        const int destinationRowCount = rowCount(destinationIndex);
-
-        beginMoveRows(droppedObjectParentIndex, droppedObjectSrcRow,
-                      droppedObjectSrcRow, destinationIndex,
-                      destinationRowCount);
-
-        if (!moveRow(droppedObjectParentIndex, droppedObjectSrcRow,
-                     destinationIndex, destinationRowCount))
-        {
-            gtDebug() << tr("Move rows failed!");
-
-            return false;
-        }
+        gtDebug() << tr("Move rows failed!");
+        endMoveRows();
+        return false;
     }
 
     if (movePlanReturn.has_value())
@@ -650,6 +640,37 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
     endMoveRows();
 
     return true;
+}
+
+bool
+GtProcessComponentModel::moveComponent(GtProcessComponent& obj,
+                                       GtObject* destinationParent, int row)
+{
+    if (!destinationParent)
+    {
+        return false;
+    }
+
+    const QModelIndex destinationIndex =
+        mapFromSource(gtDataModel->indexFromObject(destinationParent));
+    if (!destinationIndex.isValid())
+    {
+        return false;
+    }
+
+    // build mime data from the object to move, preserving its UUID
+    std::unique_ptr<QMimeData> mimeData(
+        gtDataModel->mimeDataFromObject(&obj, false));
+    if (!mimeData)
+    {
+        gtError() << tr("Could not create mime data for moving object!");
+
+        return false;
+    }
+
+    // perform the move exactly like a drag and drop
+    return dropMimeData(mimeData.get(), Qt::MoveAction, row, 0,
+                        destinationIndex);
 }
 
 Qt::ItemFlags

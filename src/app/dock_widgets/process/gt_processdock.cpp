@@ -23,6 +23,7 @@
 #include "gt_searchwidget.h"
 #include "gt_task.h"
 #include "gt_calculator.h"
+#include "gt_processcomponent.h"
 #include "gt_processfactory.h"
 #include "gt_objectmemento.h"
 #include "gt_processwizard.h"
@@ -61,6 +62,7 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QInputDialog>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QMimeData>
@@ -80,6 +82,34 @@ using namespace gt::gui;
 
 namespace
 {
+
+struct ProcessMoveAction
+{
+    Qt::Key direction;
+    const char* shortcutId;
+    const char* text;
+    gt::gui::Icon (*icon)();
+};
+
+constexpr ProcessMoveAction processMoveActions[] = {
+    {Qt::Key_Up, "moveProcessComponentUp",
+     QT_TRANSLATE_NOOP("GtProcessDock", "Move up"), gt::gui::icon::arrowUp},
+    {Qt::Key_Down, "moveProcessComponentDown",
+     QT_TRANSLATE_NOOP("GtProcessDock", "Move down"), gt::gui::icon::arrowDown},
+    {Qt::Key_Left, "moveProcessComponentToParent",
+     QT_TRANSLATE_NOOP("GtProcessDock", "Move to parent"),
+     gt::gui::icon::arrowLeft},
+    {Qt::Key_Right, "moveProcessComponentToNextSubTask",
+     QT_TRANSLATE_NOOP("GtProcessDock", "Move to next sub-task"),
+     gt::gui::icon::arrowRight},
+};
+
+bool
+canMoveProcessComponent(const GtProcessComponent& component)
+{
+    return component.isReady() && !component.isDummy() &&
+           !component.hasDummyParents();
+}
 
 inline bool useExtendedProcessExecutor()
 {
@@ -339,6 +369,13 @@ GtProcessDock::GtProcessDock()
     registerShortCut("runProcess", QKeySequence(Qt::CTRL | Qt::Key_R));
     registerShortCut("unskipProcess", QKeySequence(Qt::CTRL | Qt::Key_T));
     registerShortCut("skipProcess", QKeySequence(Qt::CTRL | Qt::Key_G));
+
+    for (const auto& action : processMoveActions)
+    {
+        registerShortCut(QString::fromLatin1(action.shortcutId),
+                         QKeySequence(Qt::CTRL | action.direction));
+    }
+    m_view->installEventFilter(this);
 
     // udpate executor
     onExecutorChanged(&gt::currentProcessExecutor());
@@ -1382,6 +1419,29 @@ GtProcessDock::processContextMenu(GtProcessComponent& obj,
 
     menu.addSeparator();
 
+    auto* moveMenu = menu.addMenu(gt::gui::icon::cursorMove(), tr("Move"));
+    const QPointer<GtProcessComponent> component(&obj);
+    for (const auto& action : processMoveActions)
+    {
+        const auto direction = action.direction;
+        auto moveAction = gt::gui::makeAction(
+            tr(action.text), [this, component, direction](GtObject*) {
+                if (component)
+                {
+                    moveProcessComponent(*component, direction);
+                }
+            });
+        moveAction.setIcon(action.icon())
+            .setShortCut(getShortCut(QString::fromLatin1(action.shortcutId)))
+            .setVerificationMethod([this, component, direction](GtObject*) {
+                return component &&
+                       processMoveDestination(*component, direction).parent;
+            });
+        gt::gui::addToMenu(moveAction, *moveMenu, nullptr);
+    }
+
+    menu.addSeparator();
+
     // importer menu
     if (auto* imenu = gt::gui::addImportMenu(menu, obj))
     {
@@ -2253,6 +2313,87 @@ GtProcessDock::onRowsMoved()
     gtApp->endCommand(m_command);
 }
 
+GtProcessDock::MoveDestination
+GtProcessDock::processMoveDestination(GtProcessComponent& component,
+                                      Qt::Key direction)
+{
+    auto* parent = component.parentObject();
+    if (!parent || !canMoveProcessComponent(component))
+    {
+        return {};
+    }
+
+    MoveDestination destination;
+    switch (direction)
+    {
+    case Qt::Key_Up:
+    case Qt::Key_Down: {
+        const auto current =
+            mapFromSource(gtDataModel->indexFromObject(&component));
+        if (!current.isValid())
+        {
+            return {};
+        }
+
+        const bool movingDown = direction == Qt::Key_Down;
+        const auto neighbor =
+            current.sibling(current.row() + (movingDown ? 1 : -1), 0);
+        const auto sourceNeighbor = mapToSource(neighbor);
+        if (!sourceNeighbor.isValid())
+        {
+            return {};
+        }
+
+        // Qt expects the insertion row before removing the source row.
+        destination = {parent, sourceNeighbor.row() + (movingDown ? 1 : 0)};
+        break;
+    }
+    case Qt::Key_Left:
+        if (auto* parentTask = qobject_cast<GtTask*>(parent))
+        {
+            destination = {qobject_cast<GtTask*>(parentTask->parentObject()),
+                           parentTask->childNumber()};
+        }
+        break;
+    case Qt::Key_Right: {
+        const auto siblings = parent->findDirectChildren();
+        for (int row = component.childNumber() + 1; row < siblings.size();
+             ++row)
+        {
+            if (auto* task = qobject_cast<GtTask*>(siblings.at(row)))
+            {
+                destination = {task, 0};
+                break;
+            }
+        }
+        break;
+    }
+    default:
+        return {};
+    }
+
+    auto* destinationTask = qobject_cast<GtTask*>(destination.parent);
+    if (destinationTask && (!canMoveProcessComponent(*destinationTask) ||
+                            (destinationTask != parent &&
+                             !destinationTask->canAppendChild(&component))))
+    {
+        return {};
+    }
+
+    return destination;
+}
+
+void
+GtProcessDock::moveProcessComponent(GtProcessComponent& component,
+                                    Qt::Key direction)
+{
+    const auto destination = processMoveDestination(component, direction);
+    if (destination.parent)
+    {
+        m_model->moveComponent(component, destination.parent, destination.row);
+    }
+}
+
 void
 GtProcessDock::onTaskDataChanged(GtObject* obj)
 {
@@ -2915,6 +3056,41 @@ GtProcessDock::deleteProcessComponent(GtObject* obj)
     toDelete.append(pComp);
 
     gtDataModel->deleteFromModel(toDelete);
+}
+
+bool
+GtProcessDock::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched != m_view || event->type() != QEvent::KeyPress)
+    {
+        return GtDockWidget::eventFilter(watched, event);
+    }
+
+    const auto selection = m_view->selectionModel()->selectedRows(0);
+    if (selection.size() != 1)
+    {
+        return false;
+    }
+
+    auto* component = qobject_cast<GtProcessComponent*>(
+        gtDataModel->objectFromIndex(mapToSource(selection.constFirst())));
+    if (!component)
+    {
+        return false;
+    }
+
+    auto* keyEvent = static_cast<QKeyEvent*>(event);
+    for (const auto& action : processMoveActions)
+    {
+        if (gtApp->compareKeyEvent(
+                keyEvent, getShortCut(QString::fromLatin1(action.shortcutId))))
+        {
+            moveProcessComponent(*component, action.direction);
+            return true;
+        }
+    }
+
+    return false;
 }
 
 void
