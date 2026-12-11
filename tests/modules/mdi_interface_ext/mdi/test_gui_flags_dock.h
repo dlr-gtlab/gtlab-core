@@ -18,7 +18,7 @@ class QVBoxLayout;
 
 /**
  * @brief Dock widget with buttons to manually exercise the `GtMdiItem` flags
- * (AllowsMultipleInstances, AllowsReopening, BoundToObject), customId and
+ * (AllowsMultipleInstances, AllowsReopening), customId and
  * items that do not operate on a data object.
  *
  * Drives `GtGuiLauncher` directly on dock-owned `GtObject`s, so no project or
@@ -43,10 +43,6 @@ private slots:
 
     void openSharedA();
     void openSharedB();
-
-    void openBoundA();
-    void openBoundWithoutData();
-    void deleteObjectA();
 
     void openFreeViewer();
 
@@ -77,11 +73,9 @@ private:
     QVBoxLayout* m_layout{nullptr};
     QLabel* m_reopenStatus{nullptr};
     QLabel* m_sharedStatus{nullptr};
-    QLabel* m_boundStatus{nullptr};
 
     QPointer<GtMdiItem> m_reopenItem;
     QPointer<GtMdiItem> m_sharedItem;
-    QPointer<GtMdiItem> m_boundItem;
 
     QPointer<GtObject> m_objA{nullptr};
     QPointer<GtObject> m_objB{nullptr};

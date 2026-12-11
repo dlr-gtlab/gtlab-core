@@ -154,13 +154,6 @@ GtMdiItem::setCurrentObject(GtObject* obj, QString overrideId)
 
     pimpl->dataObject = obj;
 
-    if (itemFlags().testFlag(BoundToObject))
-    {
-        if (!obj) return false;
-
-        connect(obj, &QObject::destroyed, this, &QObject::deleteLater);
-    }
-
     // regnerate new id
     assert(metaObject());
 

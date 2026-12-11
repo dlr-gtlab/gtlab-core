@@ -23,14 +23,14 @@ Return the metadata of each concrete GUI item class from :cpp:func:`GtMdiInterfa
        return {GT_METADATA(MyObjectViewer)};
    }
 
-The class must be default-invokable (``Q_INVOKABLE`` constructor), because GTlab instantiates it from its metadata.
-Set a human-readable ``objectName()`` in the constructor; it is used as the display name and as the "Open with" menu entry (see :ref:`Object UI > Open-With Menu <objectui-open-with-menu>`).
+The class must be default-invokable (``Q_INVOKABLE`` constructor).
+Set a user readable ``objectName()`` in the constructor. It is used as the display name and in the "Open with" menu entry (see :ref:`Object UI > Open-With Menu <objectui-open-with-menu>`).
 
 Lifecycle
 ---------
 
 Every GUI item owns its widget (``widget()``) and usually operates on a data object (``currentObject()``). 
-However, the data object may also be null for more general viewers, while items that operate on data can be forbidden from opening without a valid object (see the flag ``BoundToObject``).
+However, the data object may also be null for more general viewers.
 
 GTlab identifies each open item through ``currentId()`` to find, reuse and focus it.
 By default an item is unique per data object.
@@ -51,11 +51,11 @@ Override these virtual methods to implement behavior:
    * - Method
      - Purpose
    * - ``initialized()``
-     - Once, right before the widget is shown; ``currentObject`` is set
+     - Once, right before the widget is shown. ``currentObject`` is set
    * - ``showEvent()``
      - Once when the item is first shown, before ``setData``
    * - ``setData(GtObject*)``
-     - Apply the data object to the view; also called when reopening other objects
+     - Apply the data object to the view. Also called when reopening other data objects when the flag ``AllowsReopening`` is set.
    * - ``customId(GtObject*)``
      - Return a shared id to map several objects onto one item instance
    * - ``allowsMultipleInstances()``
@@ -82,7 +82,8 @@ The methods ``initialized``, ``showEvent`` and ``setData`` run in that order whe
 Project and object change events are queued while the item is not the active tab and delivered once it becomes active again.
 
 A GUI item is deleted when its widget is destroyed, which happens when the user closes the item, or when the `GtMdiItem` is deleted programmatically, which in turn deletes the widget.
-If the ``BoundToObject`` flag is set, the item is also deleted once its data object is destroyed.
+GTlab does not delete an item when its data object is destroyed.
+To close an item together with its object, connect to the object's ``destroyed`` signal yourself.
 
 You can control how GTlab reuses open items with flags set in the constructor via ``setItemFlag``/``setItemFlags``:
 
@@ -96,12 +97,10 @@ You can control how GTlab reuses open items with flags set in the constructor vi
      - Open a new item even when one with the same id is already open
    * - ``AllowsReopening``
      - Reuse the open item and call ``setData`` with the new object
-   * - ``BoundToObject``
-     - Refuse to open without a data object, and delete the item when that object is deleted
 
 .. note::
 
-   Multiple instances are enabled either by the ``AllowsMultipleInstances`` flag or by overriding ``allowsMultipleInstances()``; either is sufficient.
+   Multiple instances are enabled either by the ``AllowsMultipleInstances`` flag or by overriding ``allowsMultipleInstances()``, either is sufficient.
    Prefer the flag, and use the virtual method only when the decision depends on runtime state.
 
 Opening items
@@ -120,7 +119,7 @@ Instead, the existing GUI Item is returned and may trigger the GUI Item to switc
 
 .. note::
 
-    The former ``GtMdiLauncher`` is deprecated and was removed in 2.2; use ``GtGuiLauncher`` and ``GtGuiFactory`` instead.
+    The former ``GtMdiLauncher`` is deprecated and was removed in 2.2. Use ``GtGuiLauncher`` and ``GtGuiFactory`` instead.
 
 Toolbar actions, shortcuts, states
 ----------------------------------
@@ -134,11 +133,12 @@ A GUI item can contribute to the main toolbar and to persisted UI state:
 Viewer and Editors
 ------------------
 
-A **viewer** only reads the data object; never modify it from a viewer.
+A **viewer** only reads the data object and does not modify its data.
 An **editor** changes the object, and every change must run through GTlab's undo/redo command mechanism (see :doc:`../user_interface`).
 
 In both cases the data object may be deleted outside the widget.
-Prefer the ``BoundToObject`` flag for tightly coupled editors, otherwise guard access with ``QPointer`` and handle the object becoming null.
+Guard access with ``QPointer`` and handle the object becoming null.
+To close an editor automatically, connect to the object's ``destroyed`` signal yourself.
 Test the item with no project open, after switching projects, and after the target object is removed, in both light and dark themes.
 
 Minimal example
@@ -178,7 +178,6 @@ Minimal example
    MyObjectViewer::MyObjectViewer()
    {
        setObjectName(tr("My Object Viewer"));
-       setItemFlag(BoundToObject, true);
 
        auto* layout = new QVBoxLayout{widget()};
        m_label = new QLabel{widget()};

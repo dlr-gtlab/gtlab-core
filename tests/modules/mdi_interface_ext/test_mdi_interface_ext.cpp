@@ -17,7 +17,6 @@
 
 #include "test_gui_item_multiple.h"
 #include "test_gui_item_reopen.h"
-#include "test_gui_item_bound.h"
 #include "test_gui_item_customid.h"
 #include "test_gui_item_nodata.h"
 #include "test_gui_flags_dock.h"
@@ -68,7 +67,6 @@ TestDatamodelInterfaceExt::mdiItems()
 
     retval << GT_METADATA(TestGuiItemMultiple);
     retval << GT_METADATA(TestGuiItemReopen);
-    retval << GT_METADATA(TestGuiItemBound);
     retval << GT_METADATA(TestGuiItemCustomId);
     retval << GT_METADATA(TestGuiItemNoData);
 

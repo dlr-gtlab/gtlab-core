@@ -7,35 +7,6 @@ Feature: Test the lifecycle of viewers opened by the GUI launcher
           And only the modules 'Test Datamodel Interface, Test Mdi Interface, Test Mdi Interface Ext' are included at startup
 
 
-    Scenario: A viewer bound to a data object is closed once the object is deleted
-
-        Given GTlab is running
-         When the dock widget 'GUI Item Flags' is opened
-           And the 'closeAllItems' button in the dock widget 'GUI Item Flags' is pressed
-        Then no mdi tab is open
-          # a viewer bound to an object is refused if no object is given
-         When the 'openBoundWithoutData' button in the dock widget 'GUI Item Flags' is pressed
-        Then no mdi tab is open
-          # open the viewer for object A
-         When the 'openBoundA' button in the dock widget 'GUI Item Flags' is pressed
-        Then the mdi tab 'Bound Viewer (Object A)' exists
-          And the mdi tab 'Bound Viewer (Object A)' is focused
-          And the widget of type 'QLabel' with the inscription 'data: Object A' exists
-          # opening the viewer for the same object again does not open a second tab
-         When the 'openBoundA' button in the dock widget 'GUI Item Flags' is pressed
-        Then the mdi tab 'Bound Viewer (Object A)' exists once
-          And the mdi tab 'Bound Viewer (Object A)' is focused
-          # deleting the data object closes the bound viewer
-         When the 'deleteObjectA' button in the dock widget 'GUI Item Flags' is pressed
-        Then the mdi tab 'Bound Viewer (Object A)' is closed
-          And no mdi tab is open
-          # the recreated object can be displayed in a new viewer
-         When the 'openBoundA' button in the dock widget 'GUI Item Flags' is pressed
-        Then the mdi tab 'Bound Viewer (Object A)' exists
-          And the mdi tab 'Bound Viewer (Object A)' is focused
-          And the widget of type 'QLabel' with the inscription 'data: Object A' exists
-
-
     Scenario: Reopening a viewer reuses the tab and shows the new object
 
         Given GTlab is running

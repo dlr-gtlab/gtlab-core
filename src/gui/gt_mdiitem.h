@@ -55,9 +55,6 @@ public:
         /// id of the corresponding object is the same. The `setData` method
         /// will be called with the new object
         AllowsReopening = 1 << 1,
-        /// Indicates that the gui item should be deleted once the data object
-        /// is deleted. If no data object is given, no instance is allowed.
-        BoundToObject = 1 << 2,
     };
     using GuiItemFlags = QFlags<GuiItemFlag>;
 

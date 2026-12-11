@@ -8,14 +8,12 @@
 
 #include "test_gui_item_multiple.h"
 #include "test_gui_item_reopen.h"
-#include "test_gui_item_bound.h"
 #include "test_gui_item_customid.h"
 #include "test_gui_item_nodata.h"
 
 #include "gt_object.h"
 #include "gt_mdiitem.h"
 #include "gt_guilauncher.h"
-#include "gt_logging.h"
 
 #include <QLabel>
 #include <QPushButton>
@@ -64,16 +62,6 @@ TestGuiFlagsDock::TestGuiFlagsDock()
     addButton(QStringLiteral("openSharedB"), tr("Open B"),
               &TestGuiFlagsDock::openSharedB);
     m_sharedStatus = addStatusLabel();
-
-    addSection(tr("Bound Viewer - bound to the lifetime of Object A"));
-    addButton(QStringLiteral("openBoundA"), tr("Open A"),
-              &TestGuiFlagsDock::openBoundA);
-    addButton(QStringLiteral("openBoundWithoutData"),
-              tr("Open without data (expect refused)"),
-              &TestGuiFlagsDock::openBoundWithoutData);
-    addButton(QStringLiteral("deleteObjectA"), tr("Delete Object A"),
-              &TestGuiFlagsDock::deleteObjectA);
-    m_boundStatus = addStatusLabel();
 
     addSection(tr("Free Viewer - opens without any object"));
     addButton(QStringLiteral("openFreeViewer"), tr("Open Viewer"),
@@ -228,48 +216,6 @@ TestGuiFlagsDock::openSharedB()
 }
 
 void
-TestGuiFlagsDock::openBoundA()
-{
-    auto* item = GtGuiLauncher::instance().open(GT_CLASSNAME(TestGuiItemBound),
-                                                objectA());
-    reportOpen(m_boundItem, m_boundStatus, tr("Open A"), item, objectA());
-}
-
-void
-TestGuiFlagsDock::openBoundWithoutData()
-{
-    auto* item =
-        GtGuiLauncher::instance().open(GT_CLASSNAME(TestGuiItemBound), nullptr);
-
-    gtInfo() << tr("Bound without data -> ")
-             << (item ? tr("opened (unexpected)") : tr("refused (expected)"));
-
-    // do not touch m_boundItem here: a refusal does not affect an already open tab
-    m_boundStatus->setText(item ? tr("Open without data: opened (unexpected)")
-                                : tr("Open without data: refused (expected)"));
-}
-
-void
-TestGuiFlagsDock::deleteObjectA()
-{
-    if (!m_objA)
-    {
-        m_boundStatus->setText(tr("Object A does not exist"));
-        gtWarning() << tr(
-            "Object A does not exist. Open the bound item first.");
-        return;
-    }
-
-    QPointer<GtObject> doomed = m_objA;
-    m_objA = nullptr;
-    m_boundItem = nullptr;
-    doomed->deleteLater();
-
-    m_boundStatus->setText(tr("Object A deleted; bound tab should close"));
-    gtInfo() << tr("Object A deleted. The bound tab should close.");
-}
-
-void
 TestGuiFlagsDock::openFreeViewer()
 {
     GtGuiLauncher::instance().open(GT_CLASSNAME(TestGuiItemNoData), nullptr);
@@ -282,7 +228,6 @@ TestGuiFlagsDock::closeAll()
 
     m_reopenItem = nullptr;
     m_sharedItem = nullptr;
-    m_boundItem = nullptr;
     if (m_reopenStatus)
     {
         m_reopenStatus->setText(tr("(no action yet)"));
@@ -290,9 +235,5 @@ TestGuiFlagsDock::closeAll()
     if (m_sharedStatus)
     {
         m_sharedStatus->setText(tr("(no action yet)"));
-    }
-    if (m_boundStatus)
-    {
-        m_boundStatus->setText(tr("(no action yet)"));
     }
 }
