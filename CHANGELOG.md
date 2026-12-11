@@ -26,8 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
  - Added dynamic Object Link properties with automatic owner binding and persistence
- - Added a "Move element" context menu group to the process dock with the entries "Move 1 up", "Move 1 down", "Move to parent" and "Move to next sub-task" to re-arrange process elements without drag and drop. - #1258
    of the target UUID, allowed target classes and subclass policy. - #1699
+ - Added a "Move" submenu to the process dock with "Move up", "Move down",
+   "Move to parent", and "Move to next sub-task" actions. - #1258
  - Support to allow more customization of a collection - #1549
  - On startup, GTlab offers a one-time copy of legacy collections to the configured
    Collections folder when it is missing or empty. The original files are kept.

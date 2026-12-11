@@ -112,11 +112,12 @@ public:
      * @param obj Component to move.
      * @param destinationParent Destination parent object.
      * @param row Destination row within the destination parent's children.
-     *        A negative value nests the component as the last child.
+     *        For moves within one parent, the row is measured before removing
+     *        the component. A negative value appends it to the destination.
      * @return True on success.
      */
-    bool moveComponent(GtProcessComponent& obj,
-                       GtObject* destinationParent, int row);
+    bool moveComponent(GtProcessComponent& obj, GtObject* destinationParent,
+                       int row);
 
     /**
      * @brief Returns the item flags for the given index.

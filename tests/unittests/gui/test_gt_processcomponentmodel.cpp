@@ -15,6 +15,7 @@
 #include "gt_taskgroup.h"
 
 #include <QMimeData>
+#include <QPersistentModelIndex>
 #include <QUndoStack>
 
 #include <memory>
@@ -345,11 +346,10 @@ TEST_F(GtProcessComponentCrossRootMoveTest,
 }
 
 // moveComponent() is the model entry point used by the process dock's built-in
-// "Move element" actions. These tests drive it directly with the same row math
+// "Move" actions. These tests drive it directly with the same row math
 // the dock methods compute and verify the resulting child order for each move
 // direction, including the same-parent down-move that must not crash.
-TEST(GtProcessComponentModelTest,
-     moveComponentUpWithinTaskReorders)
+TEST(GtProcessComponentModelTest, moveComponentUpWithinTaskReorders)
 {
     GtTaskGroup group;
     auto* task = new TestTaskWithProperty;
@@ -373,8 +373,7 @@ TEST(GtProcessComponentModelTest,
     EXPECT_EQ(task->findDirectChildren<GtProcessComponent*>(), expected);
 }
 
-TEST(GtProcessComponentModelTest,
-     moveComponentDownWithinTaskReorders)
+TEST(GtProcessComponentModelTest, moveComponentDownWithinTaskReorders)
 {
     GtTaskGroup group;
     auto* task = new TestTaskWithProperty;
@@ -395,15 +394,36 @@ TEST(GtProcessComponentModelTest,
     // and then inserts with a destinationChild - count adjustment, so the dock
     // requests destinationRow = sourceRow + 2 to move one position down.
     const int sourceRow = calcB->childNumber();
-    ASSERT_NO_FATAL_FAILURE(
-        ASSERT_TRUE(processModel.moveComponent(*calcB, task, sourceRow + 2)));
+    const auto taskIndex = processModel.index(0, 0);
+    const QPersistentModelIndex calculatorIndex(
+        processModel.index(sourceRow, 0, taskIndex));
+    ASSERT_TRUE(calculatorIndex.isValid());
+
+    int moveCount = 0;
+    QObject::connect(&processModel, &QAbstractItemModel::rowsAboutToBeMoved,
+                     &processModel,
+                     [&](const QModelIndex& sourceParent, int first, int last,
+                         const QModelIndex& destinationParent, int row) {
+                         ++moveCount;
+                         EXPECT_EQ(sourceParent, taskIndex);
+                         EXPECT_EQ(destinationParent, taskIndex);
+                         EXPECT_EQ(first, sourceRow);
+                         EXPECT_EQ(last, sourceRow);
+                         EXPECT_EQ(row, sourceRow + 2);
+                     });
+
+    EXPECT_FALSE(processModel.moveComponent(*calcB, task, sourceRow));
+    EXPECT_FALSE(processModel.moveComponent(*calcB, task, 4));
+    EXPECT_EQ(moveCount, 0);
+    ASSERT_TRUE(processModel.moveComponent(*calcB, task, sourceRow + 2));
+    EXPECT_EQ(moveCount, 1);
+    EXPECT_EQ(calculatorIndex, processModel.index(sourceRow + 1, 0, taskIndex));
 
     const QList<GtProcessComponent*> expected{calcA, calcC, calcB};
     EXPECT_EQ(task->findDirectChildren<GtProcessComponent*>(), expected);
 }
 
-TEST(GtProcessComponentModelTest,
-     moveComponentToParentMovesToSiblingOfParent)
+TEST(GtProcessComponentModelTest, moveComponentToParentMovesToSiblingOfParent)
 {
     GtTaskGroup group;
     auto* higherTask = new TestTaskWithProperty;

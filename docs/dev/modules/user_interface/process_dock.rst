@@ -59,19 +59,19 @@ object as their parent.
 Built-in move actions
 ----------------------
 
-The built-in **Processes** page adds a *Move element* group to a process
-component's context menu with the entries **Move 1 up**, **Move 1 down**,
-**Move to parent**, and **Move to next sub-task**. These re-arrange elements
-without relying on drag and drop.
+The built-in **Processes** page has a **Move** submenu in a process component's
+context menu. With one component selected and the process tree focused, you can
+also use the corresponding keyboard shortcut.
 
-* **Move 1 up** / **Move 1 down** re-order the component within its current
-  hierarchy level. They are only enabled when a visible sibling exists above or
-  below.
-* **Move to parent** moves a sub-task before its current parent in the higher
-  task. It is only enabled for a sub-task whose parent is not a root task.
-* **Move to next sub-task** moves a calculator into the next available child
-  task of its current parent. It is only enabled for a calculator whose parent
-  has a child task.
+* **Move up** (Ctrl+Up) and **Move down** (Ctrl+Down) move the component past
+  the adjacent visible sibling in that direction, including when a filter is active.
+* **Move to parent** (Ctrl+Left) moves the component before its current parent
+  in the higher task. It requires a task above the current parent.
+* **Move to next sub-task** (Ctrl+Right) moves the component to the first
+  position inside the next task at the same level.
+
+A move requires the selected component and any destination task to be ready and
+outside an incomplete part of the process.
 
 Moving a component to a new root task transfers the property connections that
 refer only to components inside the moved subtree and drops the connections

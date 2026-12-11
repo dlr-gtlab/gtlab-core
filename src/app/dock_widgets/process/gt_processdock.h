@@ -278,6 +278,18 @@ private:
      */
     void deleteProcessComponent(GtObject* obj);
 
+    struct MoveDestination
+    {
+        GtObject* parent = nullptr;
+        int row = 0;
+    };
+
+    MoveDestination processMoveDestination(GtProcessComponent& component,
+                                           Qt::Key direction);
+    void moveProcessComponent(GtProcessComponent& component, Qt::Key direction);
+
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
     /**
      * @brief keyPressEvent
      * @param event - key press event to handle
@@ -502,35 +514,6 @@ private slots:
      * @brief onRowsMoved
      */
     void onRowsMoved();
-
-    /**
-     * @brief Moves the given process component up within its current
-     * hierarchy level (before its previous visible sibling).
-     * @param obj Component to move.
-     */
-    void moveProcessComponentUp(GtProcessComponent& obj);
-
-    /**
-     * @brief Moves the given process component down within its current
-     * hierarchy level (after its next visible sibling).
-     * @param obj Component to move.
-     */
-    void moveProcessComponentDown(GtProcessComponent& obj);
-
-    /**
-     * @brief Moves the given process component up one level so that it becomes
-     * a child of its current parent's parent. It is disabled when the component
-     * is already a direct child of a root task.
-     * @param obj Process component to move.
-     */
-    void moveProcessComponentToParent(GtProcessComponent& obj);
-
-    /**
-     * @brief Moves the given process component into the next available child
-     * task of its current parent.
-     * @param obj Process component to move.
-     */
-    void moveProcessComponentToNextSubTask(GtProcessComponent& obj);
 
     /**
      * @brief Called after current task object has changes.
