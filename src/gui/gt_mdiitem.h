@@ -91,6 +91,7 @@ public:
      * @return Current data object. May be null.
      */
     GtObject* currentObject() noexcept;
+    /// const overload.
     const GtObject* currentObject() const noexcept;
 
     /**
@@ -114,7 +115,10 @@ public:
       * @return
       */
     GT_DEPRECATED_REMOVED_IN(2, 2, "No replacement planned. Use `widget()`.")
-    QWidget* subWin();
+    QWidget* subWin()
+    {
+        return widget();
+    }
 
     /**
      * @brief Returns the widget containing this gui item's widget
@@ -173,7 +177,7 @@ protected:
      * visible. Main method to apply the data to the view/editor. If the flag
      * `AllowsReopening` is set, this method is used to apply new data too.
      * Only called if the object is not null.
-     * @param obj Object (same as currentObject). May be null.
+     * @param obj Object (same as currentObject).
      */
     virtual void setData(GtObject* obj);
 
@@ -217,6 +221,7 @@ protected:
      * @param subWin
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "Bi replacement planned. Edit `widget()`.")
+    // cppcheck-suppress functionStatic
     void setSubWin(QWidget* subWin);
 
     /**

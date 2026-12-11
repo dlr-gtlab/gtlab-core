@@ -139,7 +139,7 @@ GtGuiModuleLoader::check(GtModuleInterface* plugin) const
     // contains dynamic linked mdi classes
     if (mdip)
     {
-        auto isKnownClass = [=](QString clzName) {
+        auto isKnownClass = [=](const QString& clzName) {
             return GtGuiFactory::instance().isKnownClass(clzName);
         };
 

@@ -176,12 +176,12 @@ GtGuiTabLayoutAdapter::addItem(GtMdiItem& guiItem)
 
     m_openItems.insert(widget, &guiItem);
 
+    triggerInitialization(guiItem);
+
     int idx = m_tab->addTab(widget, guiItem.icon(), guiItem.objectName());
     assert(idx >= 0);
 
     setupRedockAction(idx, m_tab, widget, &guiItem);
-
-    triggerInitialization(guiItem);
 
     connect(
         widget, &GtMdiWidget::widgetAboutToBeDeleted, this,
@@ -266,14 +266,14 @@ GtGuiTabLayoutAdapter::onTabCloseRequested(int idx)
 }
 
 void
-GtGuiTabLayoutAdapter::onObjectNameChanged(GtMdiItem* item)
+GtGuiTabLayoutAdapter::onObjectNameChanged(GtMdiItem* itemObj)
 {
     assert(!isNull());
-    assert(item);
+    assert(itemObj);
 
-    item->widget()->setWindowTitle(windowTitle(*item));
+    itemObj->widget()->setWindowTitle(windowTitle(*itemObj));
 
-    int index = m_tab->indexOf(item->widget());
+    int index = m_tab->indexOf(itemObj->widget());
     if (index < 0) return;
-    m_tab->setTabText(index, item->objectName());
+    m_tab->setTabText(index, itemObj->objectName());
 }

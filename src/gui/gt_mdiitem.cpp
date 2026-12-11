@@ -327,12 +327,6 @@ GtMdiItem::setContainingWidget(QWidget* cwidget)
 }
 
 QWidget*
-GtMdiItem::subWin()
-{
-    return widget();
-}
-
-QWidget*
 GtMdiItem::containingWidget()
 {
     return pimpl->containingWidget ? pimpl->containingWidget.data() : widget();

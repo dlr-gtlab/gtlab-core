@@ -43,12 +43,6 @@ GtMdiLauncher::instance()
 }
 
 void
-GtMdiLauncher::closeAll()
-{
-    GtGuiLauncher::instance().closeAll();
-}
-
-void
 GtMdiLauncher::setMdiArea(QTabWidget* area)
 {
     auto* tab = qobject_cast<GtTabWidget*>(area);
@@ -58,36 +52,6 @@ GtMdiLauncher::setMdiArea(QTabWidget* area)
         std::make_unique<GtGuiTabLayoutAdapter>(*tab));
 }
 
-QString
-GtMdiLauncher::mdiOpenWithName(const QString& className) const
-{
-    return GtGuiFactory::instance().openWithMenuName(className);
-}
-
-QStringList
-GtMdiLauncher::collectionIds()
-{
-    return GtCollectionRegistry::instance().collectionIds();
-}
-
-QIcon
-GtMdiLauncher::collectionIcon(const QString& id)
-{
-    return GtCollectionRegistry::instance().collectionIcon(id);
-}
-
-QMap<QString, QMetaType::Type>
-GtMdiLauncher::collectionStructure(const QString& id)
-{
-    return GtCollectionRegistry::instance().collectionStructure(id);
-}
-
-GtCollectionInterface*
-GtMdiLauncher::collection(const QString& id)
-{
-    return GtCollectionRegistry::instance().collection(id);
-}
-
 bool
 GtMdiLauncher::registerCollection(const QString& str,
                                   GtCollectionInterface* coll)
@@ -95,68 +59,11 @@ GtMdiLauncher::registerCollection(const QString& str,
     return GtCollectionRegistry::instance().registerCollection(str, coll);
 }
 
-void
-GtMdiLauncher::printCurrentWindow()
-{
-    return GtGuiLauncher::instance().printCurrentWindow();
-}
-
-void
-GtMdiLauncher::print(QWidget* widget)
-{
-    return GtGuiLauncher::instance().print(widget);
-}
-
-bool
-GtMdiLauncher::isCurrentWindowPrintable() const
-{
-    return GtGuiLauncher::instance().isCurrentWindowPrintable();
-}
-
 bool
 GtMdiLauncher::registerMdiWidgets(const QList<QMetaObject> &mdiItems)
 {
     // GuiFactory registers objects names previously registered here
     return gt::areDefaultConstructible(mdiItems);
-}
-
-bool
-GtMdiLauncher::isPrintable(QWidget* widget) const
-{
-    return GtGuiLauncher::instance().isPrintable(widget);
-}
-
-std::vector<GtQmlAction*>
-GtMdiLauncher::toolbarActions(QWidget* widget) const
-{
-    return GtGuiLauncher::instance().toolbarActions(widget);
-}
-
-GtMdiItem*
-GtMdiLauncher::open(const QString& className, GtObject* data,
-                    const QString& customId)
-{
-    return GtGuiLauncher::instance().legacyOpen(className, data, customId);
-}
-
-GtMdiItem*
-GtMdiLauncher::open(const QString& className, const QString& customId)
-{
-    return open(className, nullptr, customId);
-}
-
-
-QStringList
-GtMdiLauncher::dockWidgetIds()
-{
-    return GtGuiFactory::instance().knownDockWidgets();
-}
-
-QMetaObject
-GtMdiLauncher::dockWidget(const QString& id)
-{
-    const QMetaObject* dock = GtGuiFactory::instance().dockWidget(id);
-    return dock ? *dock : QMetaObject{};
 }
 
 bool
@@ -207,18 +114,6 @@ GtMdiLauncher::classHierarchy(const QString& className)
 }
 
 bool
-GtMdiLauncher::knownClass(const QString& className) const
-{
-    return GtGuiFactory::instance().isKnownGuiItem(className);
-}
-
-QStringList
-GtMdiLauncher::knownClasses() const
-{
-    return GtGuiFactory::instance().knownGuiItems();
-}
-
-bool
 GtMdiLauncher::registerClass(QMetaObject metaObj, const QString& moduleIdent)
 {
     return GtGuiFactory::instance().registerGuiItem(metaObj, moduleIdent);
@@ -235,12 +130,6 @@ GtMdiLauncher::registerClasses(const QList<QMetaObject>& metaData,
                                const QString& moduleIdent)
 {
     return GtGuiFactory::instance().registerGuiItems(metaData, moduleIdent);
-}
-
-QString
-GtMdiLauncher::moduleId(const QString& className) const
-{
-    return GtGuiFactory::instance().moduleId(className);
 }
 
 bool
@@ -262,22 +151,4 @@ GtMdiLauncher::containsDuplicates(const QList<QMetaObject>& metaData) const
         seen.insert(name);
     }
     return false;
-}
-
-bool
-GtMdiLauncher::invokable(const QMetaObject& metaObj) const
-{
-    return gt::isDefaultConstructible(metaObj);
-}
-
-bool
-GtMdiLauncher::allInvokable(const QList<QMetaObject>& metaData)
-{
-    return gt::areDefaultConstructible(metaData);
-}
-
-const QMetaObject*
-GtMdiLauncher::metaObject(const QString& clzName) const
-{
-    return GtGuiFactory::instance().guiItem(clzName);
 }

@@ -73,7 +73,7 @@ private:
 
     void onTabCloseRequested(int idx);
 
-    void onObjectNameChanged(GtMdiItem* item);
+    void onObjectNameChanged(GtMdiItem* itemObj);
 };
 
 #endif // GT_GUITABLAYOUTADAPTER_H

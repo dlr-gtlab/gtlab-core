@@ -12,13 +12,15 @@
 #define GTMDILAUNCHER_H
 
 #include "gt_gui_exports.h"
-#include "gt_globals.h"
-
+#include "gt_guifactory.h"
+#include "gt_guilauncher.h"
+#include "gt_collectionregistry.h"
 #include "gt_abstractobjectfactory.h"
 
 #include <QObject>
 #include <QPointer>
 #include <QMap>
+#include <QIcon>
 
 #define gtMdiLauncher (GtMdiLauncher::instance())
 
@@ -57,6 +59,15 @@ public:
     void setMdiArea(QTabWidget* area);
 
     /**
+     * @brief Closes all active MDI items.
+     */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::closeAll`")
+    void closeAll()
+    {
+        GtGuiLauncher::instance().closeAll();
+    }
+
+    /**
      * @brief Checks if all mdiItems are invokable and registers their
      * initial name
      * @param mdiItems
@@ -72,14 +83,20 @@ public:
      * @return The name. Returns the class name, if the menu name is not known
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::openWithMenuName`")
-    QString mdiOpenWithName(const QString& classname) const;
+    QString mdiOpenWithName(const QString& classname) const
+    {
+        return GtGuiFactory::instance().openWithMenuName(classname);
+    }
 
     /**
      * @brief dockWidgetIds
      * @return
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::knownDockWidgets`")
-    QStringList dockWidgetIds();
+    QStringList dockWidgetIds()
+    {
+        return GtGuiFactory::instance().knownDockWidgets();
+    }
 
     /**
      * @brief Returns meta object of dock widget.
@@ -87,14 +104,21 @@ public:
      * @return dock widget meta object
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::dockWidget`")
-    QMetaObject dockWidget(const QString& id);
+    QMetaObject dockWidget(const QString& id)
+    {
+        const QMetaObject* dock = GtGuiFactory::instance().dockWidget(id);
+        return dock ? *dock : QMetaObject{};
+    }
 
     /**
      * @brief collectionIds
      * @return
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtCollectionRegistry::collectionIds`")
-    QStringList collectionIds();
+    QStringList collectionIds()
+    {
+        return GtCollectionRegistry::instance().collectionIds();
+    }
 
     /**
      * @brief collectionIcon
@@ -102,7 +126,10 @@ public:
      * @return
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtCollectionRegistry::collectionIcon`")
-    QIcon collectionIcon(const QString& id);
+    QIcon collectionIcon(const QString& id)
+    {
+        return GtCollectionRegistry::instance().collectionIcon(id);
+    }
 
     /**
      * @brief collectionStructure
@@ -111,7 +138,10 @@ public:
      */
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtCollectionRegistry::collectionStructure`")
-    QMap<QString, QMetaType::Type> collectionStructure(const QString& id);
+    QMap<QString, QMetaType::Type> collectionStructure(const QString& id)
+    {
+        return GtCollectionRegistry::instance().collectionStructure(id);
+    }
 
     /**
      * @brief collection
@@ -119,20 +149,29 @@ public:
      * @return
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtCollectionRegistry::collection`")
-    GtCollectionInterface* collection(const QString& id);
+    GtCollectionInterface* collection(const QString& id)
+    {
+        return GtCollectionRegistry::instance().collection(id);
+    }
 
     /**
      * @brief Calls print routine of current mdi window.
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::printCurrentWindow`")
-    void printCurrentWindow();
+    void printCurrentWindow()
+    {
+        return GtGuiLauncher::instance().printCurrentWindow();
+    }
 
     /**
      * @brief print
      * @param subWindow
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::print`")
-    void print(QWidget* widget);
+    void print(QWidget* widget)
+    {
+        return GtGuiLauncher::instance().print(widget);
+    }
 
     /**
      * @brief Returns true if current gui item is printable.
@@ -140,7 +179,10 @@ public:
      */
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtGuiLauncher::isCurrentWindowPrintable`")
-    bool isCurrentWindowPrintable() const;
+    bool isCurrentWindowPrintable() const
+    {
+        return GtGuiLauncher::instance().isCurrentWindowPrintable();
+    }
 
     /**
      * @brief Returns true if mdi item for given subwindow is printable.
@@ -148,7 +190,10 @@ public:
      * @return Is printable
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::isPrintable`")
-    bool isPrintable(QWidget* widget) const;
+    bool isPrintable(QWidget* widget) const
+    {
+        return GtGuiLauncher::instance().isPrintable(widget);
+    }
 
     /**
      * @brief Returns the toolbar actions of the currently opened MDI window,
@@ -159,7 +204,10 @@ public:
      * @return The list of actions
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::toolbarActions`")
-    std::vector<GtQmlAction*> toolbarActions(QWidget* widget) const;
+    std::vector<GtQmlAction*> toolbarActions(QWidget* widget) const
+    {
+        return GtGuiLauncher::instance().toolbarActions(widget);
+    }
 
     /**
      * @brief registerDockWidget
@@ -171,17 +219,46 @@ public:
                              "(no longer public API)")
     bool registerDockWidget(QMetaObject metaObj);
 
-    /**
-     * @brief Closes all active MDI items.
-     */
-    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::closeAll`")
-    void closeAll();
-
     /** DEPRECATED API **/
 
     GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::makeGuiItem`")
     GtObject* newObject(const QString& className,
                         GtObject* parent = nullptr) override;
+
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::isKnownGuiItem`")
+    bool knownClass(const QString& className) const override
+    {
+        return GtGuiFactory::instance().isKnownGuiItem(className);
+    }
+
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::knownGuiItems`")
+    QStringList knownClasses() const override
+    {
+        return GtGuiFactory::instance().knownGuiItems();
+    }
+
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::moduleId`")
+    QString moduleId(const QString& className) const override
+    {
+        return GtGuiFactory::instance().moduleId(className);
+    }
+
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::isKnownGuiItem`")
+    bool containsDuplicates(const QList<QMetaObject>& metaData) const override;
+
+    GT_DEPRECATED_REMOVED_IN(2, 2,
+                             "use `gt::isDefaultConstructible` "
+                             "(gt_qtutilities.h)")
+    bool invokable(const QMetaObject& metaObj) const override
+    {
+        return gt::isDefaultConstructible(metaObj);
+    }
+
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::guiItem`")
+    const QMetaObject* metaObject(const QString& clzName) const override
+    {
+        return GtGuiFactory::instance().guiItem(clzName);
+    }
 
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtGuiFactory::guiItem()"
@@ -194,12 +271,6 @@ public:
         "(include `gt_qtutilities.h`)")
     QStringList classHierarchy(const QString& className) override;
 
-    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::isKnownGuiItem`")
-    bool knownClass(const QString& className) const override;
-
-    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::knownGuiItems`")
-    QStringList knownClasses() const override;
-
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtGuiFactory::registerGuiItem` "
                              "(no longer public API)")
@@ -209,11 +280,7 @@ public:
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtGuiFactory::unregisterGuiItem` "
                              "(no longer public API)")
-#if GT_VERSION >= GT_VERSION_CHECK(2, 1, 0)
     bool unregisterClass(const QMetaObject& metaObj) override;
-#else
-    bool unregisterClass(const QMetaObject& metaObj);
-#endif
 
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtGuiFactory::registerGuiItems` "
@@ -221,28 +288,49 @@ public:
     bool registerClasses(const QList<QMetaObject>& metaData,
                          const QString& moduleIdent) override;
 
-    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::moduleId`")
-    QString moduleId(const QString& className) const override;
+public slots:
+    /**
+     * @brief Attempts to open the GUI Item associated with the given class
+     * name. If the GUI Item does not allow multiple instances and an instance
+     * is already open, a nullptr is returned instead.
+     * @param className Class name of the GUI Item to open
+     * @param data Data object to pass to the GUI Item. Not all GUI Items
+     * require a valid data object.
+     * @param customId A custom id, which overrides the gui items id naming
+     * rules. Gui items of the same class type that disallow multiple instances
+     * with the same custom id will cause GTlab to open only a single instance.
+     * The custom id will be name-mangled to only affect gui items of the same
+     * class type and thus cannot be used for querying a gui item. Use
+     * `GtMdiItem::currentId` instead.
+     * @return The new gui item. Null if opening failed or an gui item was
+     * already.
+     */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::open`")
+    GtMdiItem* open(const QString& className, GtObject* data = nullptr,
+                    const QString& customId = QString())
+    {
+        return GtGuiLauncher::instance().legacyOpen(className, data, customId);
+    }
 
-    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::isKnownGuiItem`")
-    bool containsDuplicates(const QList<QMetaObject>& metaData) const override;
-
-    GT_DEPRECATED_REMOVED_IN(2, 2,
-                             "use `gt::isDefaultConstructible` "
-                             "(gt_qtutilities.h)")
-    bool invokable(const QMetaObject& metaObj) const override;
-
-    GT_DEPRECATED_REMOVED_IN(2, 2,
-                             "use `gt::areDefaultConstructible` "
-                             "(gt_qtutilities.h)")
-    bool allInvokable(const QList<QMetaObject>& metaData);
-
-    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiFactory::guiItem`")
-#if GT_VERSION >= GT_VERSION_CHECK(2, 1, 0)
-    const QMetaObject* metaObject(const QString& clzName) const override;
-#else
-    const QMetaObject* metaObject(const QString& clzName) const;
-#endif
+    /**
+     * @brief Attempts to open the GUI Item associated with the given class
+     * name. If the GUI Item does not allow multiple instances and an instance
+     * is already open, a nullptr is returned instead.
+     * @param className Class name of the GUI Item to open
+     * @param customId A custom id, which overrides the gui items id naming
+     * rules. Gui items of the same class type that disallow multiple instances
+     * with the same custom id will cause GTlab to open only a single instance.
+     * The custom id will be name-mangled to only affect gui items of the same
+     * class type and thus cannot be used for querying a gui item. Use
+     * `GtMdiItem::currentId` instead.
+     * @return The new gui item. Null if opening failed or an gui item was
+     * already.
+     */
+    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::open`")
+    GtMdiItem* open(const QString& className, const QString& customId)
+    {
+        return GtGuiLauncher::instance().legacyOpen(className, nullptr, customId);
+    }
 
 protected:
     /**
@@ -273,44 +361,6 @@ protected:
                              "use `GtCollectionRegistry::registerCollection` "
                              "(no longer public API)")
     bool registerCollection(const QString& str, GtCollectionInterface* coll);
-
-public slots:
-    /**
-     * @brief Attempts to open the GUI Item associated with the given class
-     * name. If the GUI Item does not allow multiple instances and an instance
-     * is already open, a nullptr is returned instead.
-     * @param className Class name of the GUI Item to open
-     * @param data Data object to pass to the GUI Item. Not all GUI Items
-     * require a valid data object.
-     * @param customId A custom id, which overrides the gui items id naming
-     * rules. Gui items of the same class type that disallow multiple instances
-     * with the same custom id will cause GTlab to open only a single instance.
-     * The custom id will be name-mangled to only affect gui items of the same
-     * class type and thus cannot be used for querying a gui item. Use
-     * `GtMdiItem::currentId` instead.
-     * @return The new gui item. Null if opening failed or an gui item was
-     * already.
-     */
-    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::open`")
-    GtMdiItem* open(const QString& className, GtObject* data = nullptr,
-                    const QString& customId = QString());
-
-    /**
-     * @brief Attempts to open the GUI Item associated with the given class
-     * name. If the GUI Item does not allow multiple instances and an instance
-     * is already open, a nullptr is returned instead.
-     * @param className Class name of the GUI Item to open
-     * @param customId A custom id, which overrides the gui items id naming
-     * rules. Gui items of the same class type that disallow multiple instances
-     * with the same custom id will cause GTlab to open only a single instance.
-     * The custom id will be name-mangled to only affect gui items of the same
-     * class type and thus cannot be used for querying a gui item. Use
-     * `GtMdiItem::currentId` instead.
-     * @return The new gui item. Null if opening failed or an gui item was
-     * already.
-     */
-    GT_DEPRECATED_REMOVED_IN(2, 2, "use `GtGuiLauncher::open`")
-    GtMdiItem* open(const QString& className, const QString& customId);
 
 private:
     /**
