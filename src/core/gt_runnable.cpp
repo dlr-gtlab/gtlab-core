@@ -90,6 +90,8 @@ GtRunnable::run()
         // success
         if (success) continue;
 
+        pc->setState(GtProcessComponent::FAILED);
+
         // failure
         gtError() << tr("Calculator execution failed!");
 
