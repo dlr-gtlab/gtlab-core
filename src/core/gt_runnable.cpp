@@ -14,6 +14,7 @@
 #include <optional>
 
 #include "gt_runnable.h"
+
 #include "gt_exceptions.h"
 #include "gt_objectmemento.h"
 #include "gt_objectfactory.h"
