@@ -14,6 +14,7 @@
 #include <optional>
 
 #include "gt_runnable.h"
+#include "gt_exceptions.h"
 #include "gt_objectmemento.h"
 #include "gt_objectfactory.h"
 #include "gt_coreapplication.h"
@@ -64,8 +65,22 @@ GtRunnable::run()
         {
             success = pc->exec();
         }
+        catch (GTlabException& e)
+        {
+            gtError() << tr("Process element %1 crashed. Error message:").arg(
+                             pc->objectName()) << e.errMsg();
+            success = false;
+        }
+        catch (std::exception& e)
+        {
+            gtError() << tr("Process element %1 crashed. Error message:").arg(
+                             pc->objectName()) << e.what();
+            success = false;
+        }
         catch (...)
         {
+            gtError() << tr("Process element %1 crashed with unhandled "
+                            "exception");
             success = false;
         }
 
