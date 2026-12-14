@@ -67,14 +67,16 @@ GtRunnable::run()
         }
         catch (GTlabException& e)
         {
-            gtError() << tr("Process element %1 crashed. Error message:").arg(
-                             pc->objectName()) << e.errMsg();
+            gtError() << tr("Process element %1 crashed. Error message:")
+                             .arg(pc->objectName())
+                      << e.errMsg();
             success = false;
         }
         catch (std::exception& e)
         {
-            gtError() << tr("Process element %1 crashed. Error message:").arg(
-                             pc->objectName()) << e.what();
+            gtError() << tr("Process element %1 crashed. Error message:")
+                             .arg(pc->objectName())
+                      << e.what();
             success = false;
         }
         catch (...)
