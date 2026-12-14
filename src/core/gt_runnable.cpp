@@ -82,7 +82,7 @@ GtRunnable::run()
         catch (...)
         {
             gtError() << tr("Process element %1 crashed with unhandled "
-                            "exception");
+                            "exception").arg(pc->objectName());
             success = false;
         }
 
