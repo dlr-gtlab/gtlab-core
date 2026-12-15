@@ -6,3 +6,6 @@ missingInclude:*
 missingIncludeSystem:*
 normalCheckLevelMaxBranches:*
 checkersReport
+
+functionStatic:src/gui/gt_mdilauncher.h
+functionStatic:src/gui/gt_mdiitem.h:221
