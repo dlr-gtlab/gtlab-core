@@ -392,12 +392,17 @@ TEST_F(TestGtExternalizedObject, fetchIntialVersion)
 
 TEST_F(TestGtExternalizedObject, memento_externalization_info)
 {
+    GtObjectMemento::ExternalizationInfo empty;
+    EXPECT_FALSE(empty.isValid());
+    EXPECT_TRUE(empty.failed());
+
     // before externalization
     auto m1 = obj->toMemento();
     ASSERT_FALSE(m1.isNull());
 
     auto info1 = m1.externalizationInfo(*gtObjectFactory);
     EXPECT_TRUE(info1.isValid());
+    EXPECT_FALSE(info1.failed());
     EXPECT_TRUE(info1.isFetched);
     EXPECT_TRUE(info1.hash.isEmpty());
 
@@ -415,6 +420,7 @@ TEST_F(TestGtExternalizedObject, memento_externalization_info)
 
     auto info2 = m2.externalizationInfo(*gtObjectFactory);
     EXPECT_TRUE(info2.isValid());
+    EXPECT_FALSE(info2.failed());
     EXPECT_FALSE(info2.isFetched);
     EXPECT_EQ(info2.hash, obj->extHash());
 
@@ -444,6 +450,7 @@ TEST_F(TestGtExternalizedObject, memento_externalization_info_different_factory)
     auto info1 = m1.externalizationInfo(factory);
     EXPECT_FALSE(info1.isValid());
     EXPECT_EQ(info1.metaObject, nullptr);
+    EXPECT_TRUE(info1.failed());
 
     factory.registerClass(GT_METADATA(TestExternalizedObject),
                           QStringLiteral("UnitTest"));
@@ -451,6 +458,7 @@ TEST_F(TestGtExternalizedObject, memento_externalization_info_different_factory)
     auto info2 = m1.externalizationInfo(factory);
     EXPECT_TRUE(info2.isValid());
     EXPECT_NE(info2.metaObject, nullptr);
+    EXPECT_FALSE(info2.failed());
 }
 
 /* Diffing behavious of an externalized object:

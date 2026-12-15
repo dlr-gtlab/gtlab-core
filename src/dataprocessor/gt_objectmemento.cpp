@@ -505,10 +505,11 @@ GtObjectMemento::externalizationInfo(const GtAbstractObjectFactory& factory) con
 {
     auto* metaObject = factory.metaObject(m_className);
 
-    if (!metaObject ||
-        !metaObject->inherits(&GtExternalizedObject::staticMetaObject))
+    if (!metaObject) return {false};
+
+    if (!metaObject->inherits(&GtExternalizedObject::staticMetaObject))
     {
-        return {};
+        return {true};
     }
 
     using namespace gt::internal;
@@ -520,7 +521,7 @@ GtObjectMemento::externalizationInfo(const GtAbstractObjectFactory& factory) con
         gtError() << QObject::tr("Failed to retrieve externalization info from "
                                  "memento for '%1'!")
                      .arg(m_className);
-        return {};
+        return {false};
     }
 
     return ExternalizationInfo{

@@ -188,11 +188,20 @@ fetchExternalizedMementos(const GtObjectMemento& leftOrig,
                           GtAbstractObjectFactory& factory)
 {
     auto const externalizationInfoLeft = leftOrig.externalizationInfo(factory);
+    if (externalizationInfoLeft.failed()) return {false};
 
     // not an externalized object -> nothing to do
     if (!externalizationInfoLeft.isValid()) return {};
 
     auto const externalizationInfoRight = rightOrig.externalizationInfo(factory);
+    if (externalizationInfoRight.failed())
+    {
+        gtError() << QObject::tr("Inconsitency in externalized data for '%1' "
+                                 "detected! Aborting diff operation!")
+                         .arg(leftOrig.ident());
+        return {false};
+    }
+
     assert(externalizationInfoRight.isValid());
 
     // check if we can diff the data
