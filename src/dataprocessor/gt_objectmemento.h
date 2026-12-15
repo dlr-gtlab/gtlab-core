@@ -307,7 +307,25 @@ public:
         QByteArray hash{};
         const QMetaObject* metaObject{};
 
-        bool isValid() const { return metaObject != nullptr; }
+        /// Whether the memento belongs to an externalized object. Member
+        /// variables shoould not be used if the object is failed or invalid.
+        bool isExternalizedObject() const
+        {
+            return metaObject != nullptr;
+        }
+        GT_DEPRECATED_REMOVED_IN(2, 2, "use `isExternalizedObject` instead")
+        bool isValid() const
+        {
+            return isExternalizedObject();
+        }
+
+        /// Whether the memento belongs to an unknown class or the creation
+        /// failed otherwise. Member variables shoould not be used if the object
+        /// is failed or invalid.
+        bool failed() const
+        {
+            return metaObject == nullptr && !isFetched;
+        }
     };
 
     ExternalizationInfo externalizationInfo(const GtAbstractObjectFactory& factory) const;

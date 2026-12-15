@@ -503,15 +503,35 @@ GtObjectMemento::findPropertyByName(const QVector<PropertyData> &list,
 GtObjectMemento::ExternalizationInfo
 GtObjectMemento::externalizationInfo(const GtAbstractObjectFactory& factory) const
 {
+    using namespace gt::internal;
+
     auto* metaObject = factory.metaObject(m_className);
 
-    if (!metaObject ||
-        !metaObject->inherits(&GtExternalizedObject::staticMetaObject))
+    if (!metaObject)
     {
-        return {};
+        // Check if object has properties of externalized object to check if
+        // memento belongs to an externalized object. Note: May produce false
+        // positives if other class registers the same property names though
+        // very unlikely
+        auto* pFetched =
+            findPropertyByName(properties, S_EXT_OBJECT_PROP_IS_FETCHED);
+        auto* pHash = findPropertyByName(properties, S_EXT_OBJECT_PROP_HASH);
+
+        if (pHash && pFetched)
+        {
+            gtError() << QObject::tr(
+                "Failed to retrieve externalization info from "
+                "unknown memento for '%1'!");
+            return {false};
+        }
+        return {true};
     }
 
-    using namespace gt::internal;
+    if (!metaObject->inherits(&GtExternalizedObject::staticMetaObject))
+    {
+        return {true};
+    }
+
     auto* pFetched = findPropertyByName(properties, S_EXT_OBJECT_PROP_IS_FETCHED);
     auto* pHash = findPropertyByName(properties, S_EXT_OBJECT_PROP_HASH);
 
@@ -520,7 +540,7 @@ GtObjectMemento::externalizationInfo(const GtAbstractObjectFactory& factory) con
         gtError() << QObject::tr("Failed to retrieve externalization info from "
                                  "memento for '%1'!")
                      .arg(m_className);
-        return {};
+        return {false};
     }
 
     return ExternalizationInfo{

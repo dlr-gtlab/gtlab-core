@@ -29,12 +29,14 @@
 using PD = GtObjectMemento::PropertyData;
 
 GtObjectMementoDiff::GtObjectMementoDiff(const GtObjectMemento& left,
-        const GtObjectMemento& right)
+                                         const GtObjectMemento& right,
+                                         GtAbstractObjectFactory* factory)
 {
     if (!left.isNull() && !right.isNull())
     {
         QDomElement nullElem;
-        if (!makeDiff(left, right, nullElem))
+        if (!makeDiff(left, right, nullElem,
+                      factory ? *factory : *gtObjectFactory))
         {
             gtError() << QObject::tr("DIFF FAILED!!!");
         }
@@ -186,12 +188,21 @@ fetchExternalizedMementos(const GtObjectMemento& leftOrig,
                           GtAbstractObjectFactory& factory)
 {
     auto const externalizationInfoLeft = leftOrig.externalizationInfo(factory);
+    if (externalizationInfoLeft.failed()) return {false};
 
     // not an externalized object -> nothing to do
-    if (!externalizationInfoLeft.isValid()) return {};
+    if (!externalizationInfoLeft.isExternalizedObject()) return {true};
 
     auto const externalizationInfoRight = rightOrig.externalizationInfo(factory);
-    assert(externalizationInfoRight.isValid());
+    if (externalizationInfoRight.failed())
+    {
+        gtError() << QObject::tr("Inconsitency in externalized data for '%1' "
+                                 "detected! Aborting diff operation!")
+                         .arg(leftOrig.ident());
+        return {false};
+    }
+
+    assert(externalizationInfoRight.isExternalizedObject());
 
     // check if we can diff the data
     if (!externalizationInfoLeft.isFetched &&
@@ -207,7 +218,7 @@ fetchExternalizedMementos(const GtObjectMemento& leftOrig,
     if (externalizationInfoLeft.isFetched && externalizationInfoRight.isFetched)
     {
         // nothing to do here ->  both object mementos are fetched!
-        return {};
+        return {true};
     }
 
     auto tmpInstanceLeft  = std::unique_ptr<QObject>(externalizationInfoLeft.metaObject->newInstance());
@@ -225,7 +236,7 @@ fetchExternalizedMementos(const GtObjectMemento& leftOrig,
         gtError() << QObject::tr("Failed to restore externalized object data "
                                  "of '%1' for diff creation!")
                      .arg(leftOrig.ident());
-        return { false };
+        return {false};
     }
 
     // check which memento to fetch
@@ -242,17 +253,17 @@ fetchExternalizedMementos(const GtObjectMemento& leftOrig,
     if (externalizationInfo.hash == fetchedObject->calcExtHash())
     {
         // nothing to do here -> diffs are equal
-        return {};
+        return {true};
     }
 
     if (!objectToFetch->internalize())
     {
         gtError() << QObject::tr("Failed to internalize %1 memento for '%2'!")
                      .arg(fetchLeft ? "left" : "right", leftOrig.ident());
-        return { false };
+        return {false};
     }
 
-    FetchMementoResult result{};
+    FetchMementoResult result{true};
     (fetchLeft ? result.left : result.right) = objectToFetch->toMemento();
     return result;
 }
@@ -432,7 +443,8 @@ mementosByteIdentical(const GtObjectMemento& a, const GtObjectMemento& b)
 bool
 GtObjectMementoDiff::makeDiff(const GtObjectMemento& leftOrig,
                               const GtObjectMemento& rightOrig,
-                              QDomElement& diffRoot)
+                              QDomElement& diffRoot,
+                              GtAbstractObjectFactory& factory)
 {
     // fast path: strict byte-identical memento pair -> nothing to diff
     if (mementosByteIdentical(leftOrig, rightOrig))
@@ -459,7 +471,7 @@ GtObjectMementoDiff::makeDiff(const GtObjectMemento& leftOrig,
 
     // left or right memento may needs to be fetched in case it belongs to an
     // externalized object
-    auto setup = fetchExternalizedMementos(leftOrig, rightOrig, *gtObjectFactory);
+    auto setup = fetchExternalizedMementos(leftOrig, rightOrig, factory);
 
     if (!setup.success) return false;
 
@@ -536,7 +548,7 @@ GtObjectMementoDiff::makeDiff(const GtObjectMemento& leftOrig,
             // check for modifications
             // (makeDiff has a fast path for byte-identical pairs)
             const GtObjectMemento& lchild(left.childObjects[*lchildIter]);
-            if (!makeDiff(lchild, rchild, diffRoot))
+            if (!makeDiff(lchild, rchild, diffRoot, factory))
             {
                 return false;
             }

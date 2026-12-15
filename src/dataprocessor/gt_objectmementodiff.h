@@ -33,11 +33,14 @@ public:
     using QDomDocument::toByteArray;
     /**
      * @brief GtObjectMementoDiff
-     * @param left
-     * @param right
+     * @param left Memento before change
+     * @param right Memento after change.
+     * @param factory Factory to create memento diff. By default it uses
+     * `GtObjectFactory`, if left invalid.
      */
     GtObjectMementoDiff(const GtObjectMemento& left,
-                        const GtObjectMemento& right);
+                        const GtObjectMemento& right,
+                        GtAbstractObjectFactory* factory = nullptr);
 
     explicit GtObjectMementoDiff(const QByteArray& byteArray);
 
@@ -109,7 +112,8 @@ private:
      * @param left
      * @param right
      */
-    bool makeDiff(const GtObjectMemento& left, const GtObjectMemento& right, QDomElement& diffRoot);
+    bool makeDiff(const GtObjectMemento& left, const GtObjectMemento& right,
+                  QDomElement& diffRoot, GtAbstractObjectFactory& factory);
 
     /**
      * @brief handleAttributeChange
