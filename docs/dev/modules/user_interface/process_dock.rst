@@ -56,9 +56,6 @@ it receives the current task group. Register it from ``MyModule::init()`` and
 pass the module interface as the owner so invokable callbacks use the module
 object as their parent.
 
-Context actions
----------------
-
 An action in a process component's context menu receives the clicked process
 component. Register it from the same ``MyModule::init()`` hook.
 
@@ -89,6 +86,34 @@ Register both actions from ``MyModule::init()``:
                                    // Inspect the clicked process component.
                                })));
   }
+
+Built-in move actions
+---------------------
+
+The built-in **Processes** page provides a **Move** submenu in a process
+component's context menu. Select one component and focus the process tree to
+use the shortcuts listed below. These are the default bindings.
+
+* **Move up** (Ctrl+Up) inserts the component before the previous visible
+  sibling. **Move down** (Ctrl+Down) inserts it after the next visible
+  sibling. Both actions use the current filter to find the neighboring row.
+* **Move to parent** (Ctrl+Left) inserts the component immediately before
+  its current parent in the grandparent task. Both ancestors must be tasks.
+* **Move to next sub-task** (Ctrl+Right) inserts the component as the first
+  child of the first task that follows it under the same parent. This action
+  is available only for components whose current parent is a task. The search
+  includes siblings hidden by the filter.
+
+The component and any destination task must be ready. A move is unavailable
+if either is a dummy or has a dummy ancestor. When a move changes the parent,
+the destination task must also accept the component as a child.
+
+Both entry points use ``GtProcessComponentModel::moveComponent()``, which
+uses the same model path as drag and drop and emits the row-move signals
+used for undo. When a move crosses root tasks, GTlab transfers property
+connections whose endpoints move with the component, including stale
+connections whose sole remaining endpoint moves. GTlab logs a warning and
+removes connections that would span both root tasks.
 
 Manual smoke test
 -----------------

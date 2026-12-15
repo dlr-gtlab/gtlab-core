@@ -24,6 +24,7 @@ class QPushButton;
 class QMenu;
 class QComboBox;
 class GtProcessView;
+enum class GtProcessMoveDirection;
 class GtProcessComponentModel;
 class GtTreeFilterModel;
 class GtSearchWidget;
@@ -277,6 +278,35 @@ private:
      * @param pComp
      */
     void deleteProcessComponent(GtObject* obj);
+
+    /**
+     * @brief Destination parent and insertion row for a process move.
+     */
+    struct MoveDestination
+    {
+        /// Destination parent, or nullptr if the move is unavailable.
+        GtObject* parent = nullptr;
+        /// Insertion row before the component is removed from its current parent.
+        int row = 0;
+    };
+
+    /**
+     * @brief Determines where a process component can move.
+     * @param component Component to move.
+     * @param direction Requested move direction.
+     * @return Destination parent and insertion row. The parent is null if
+     * the move is unavailable.
+     */
+    MoveDestination processMoveDestination(GtProcessComponent& component,
+                                           GtProcessMoveDirection direction);
+
+    /**
+     * @brief Moves a process component if the requested destination is valid.
+     * @param component Component to move.
+     * @param direction Requested move direction.
+     */
+    void moveProcessComponent(GtProcessComponent& component,
+                              GtProcessMoveDirection direction);
 
     /**
      * @brief keyPressEvent
