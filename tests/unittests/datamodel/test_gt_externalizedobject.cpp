@@ -427,6 +427,36 @@ TEST_F(TestGtExternalizedObject, memento_externalization_info)
     EXPECT_FALSE(infoOther.isValid());
 }
 
+
+class TestExternalizedObjectFactory : public GtAbstractObjectFactory
+{
+};
+
+TEST_F(TestGtExternalizedObject, memento_externalization_info_different_factory)
+{
+    // before externalization
+    auto m1 = obj->toMemento();
+    ASSERT_FALSE(m1.isNull());
+
+    TestExternalizedObjectFactory factory;
+    EXPECT_FALSE(factory.knownClass(GT_CLASSNAME(TestExternalizedObject)));
+
+    auto info1 = m1.externalizationInfo(factory);
+    EXPECT_FALSE(info1.isValid());
+    EXPECT_EQ(info1.metaObject, nullptr);
+    EXPECT_FALSE(info1.isFetched);
+    EXPECT_TRUE(info1.hash.isEmpty());
+
+    factory.registerClass(GT_METADATA(TestExternalizedObject),
+                          QStringLiteral("UnitTest"));
+
+    auto info2 = m1.externalizationInfo(factory);
+    EXPECT_FALSE(info2.isValid());
+    EXPECT_NE(info2.metaObject, nullptr);
+    EXPECT_TRUE(info2.isFetched);
+    EXPECT_TRUE(info2.hash.isEmpty());
+}
+
 /* Diffing behavious of an externalized object:
 
   CASE 1: diff while fetched (normal diffing behaviour)
@@ -526,7 +556,7 @@ TEST_P(TestGtExternalizedObjectDiff, diff_while_fetched)
 
 /// Object was fetched when creating m1 and m2.
 /// Before reverting diff object was externalized.
-/// Reverting should internalie object and apply m1 correctly
+/// Reverting should internalize object and apply m1 correctly
 TEST_P(TestGtExternalizedObjectDiff, diff_after_externalizing)
 {
     bool externalizeBeforeRedo = GetParam();
@@ -561,7 +591,7 @@ TEST_P(TestGtExternalizedObjectDiff, diff_after_externalizing)
 
 /// Object was NOT fetched when creating m1 and m2.
 /// Before reverting diff object was externalized.
-/// Reverting should internalie object and apply m1 correctly
+/// Reverting should internalize object and apply m1 correctly
 TEST_P(TestGtExternalizedObjectDiff, m1_before_fetch_and_diff_after_externalizing)
 {
     bool externalizeBeforeRedo = GetParam();
@@ -597,7 +627,7 @@ TEST_P(TestGtExternalizedObjectDiff, m1_before_fetch_and_diff_after_externalizin
 }
 
 /// Object was NOT fetched when creating m1 and m2.
-/// Reverting should internalie object and apply m1 correctly
+/// Reverting should internalize object and apply m1 correctly
 TEST_P(TestGtExternalizedObjectDiff, m1_before_fetch_and_diff_while_fetched)
 {
     bool externalizeBeforeRedo = GetParam();
@@ -683,4 +713,3 @@ TEST_F(TestGtExternalizedObject, m1_before_fetch_and_m2_and_diff_after_externali
     // diff creation failed as both m1 and m2 contain externalized states of the object
     ASSERT_TRUE(diff.isNull());
 }
-

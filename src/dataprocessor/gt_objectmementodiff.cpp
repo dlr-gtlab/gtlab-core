@@ -29,12 +29,14 @@
 using PD = GtObjectMemento::PropertyData;
 
 GtObjectMementoDiff::GtObjectMementoDiff(const GtObjectMemento& left,
-        const GtObjectMemento& right)
+                                         const GtObjectMemento& right,
+                                         GtAbstractObjectFactory* factory)
 {
     if (!left.isNull() && !right.isNull())
     {
         QDomElement nullElem;
-        if (!makeDiff(left, right, nullElem))
+        if (!makeDiff(left, right, nullElem,
+                      factory ? *factory : *gtObjectFactory))
         {
             gtError() << QObject::tr("DIFF FAILED!!!");
         }
@@ -432,7 +434,8 @@ mementosByteIdentical(const GtObjectMemento& a, const GtObjectMemento& b)
 bool
 GtObjectMementoDiff::makeDiff(const GtObjectMemento& leftOrig,
                               const GtObjectMemento& rightOrig,
-                              QDomElement& diffRoot)
+                              QDomElement& diffRoot,
+                              GtAbstractObjectFactory& factory)
 {
     // fast path: strict byte-identical memento pair -> nothing to diff
     if (mementosByteIdentical(leftOrig, rightOrig))
@@ -459,7 +462,7 @@ GtObjectMementoDiff::makeDiff(const GtObjectMemento& leftOrig,
 
     // left or right memento may needs to be fetched in case it belongs to an
     // externalized object
-    auto setup = fetchExternalizedMementos(leftOrig, rightOrig, *gtObjectFactory);
+    auto setup = fetchExternalizedMementos(leftOrig, rightOrig, factory);
 
     if (!setup.success) return false;
 
@@ -536,7 +539,7 @@ GtObjectMementoDiff::makeDiff(const GtObjectMemento& leftOrig,
             // check for modifications
             // (makeDiff has a fast path for byte-identical pairs)
             const GtObjectMemento& lchild(left.childObjects[*lchildIter]);
-            if (!makeDiff(lchild, rchild, diffRoot))
+            if (!makeDiff(lchild, rchild, diffRoot, factory))
             {
                 return false;
             }

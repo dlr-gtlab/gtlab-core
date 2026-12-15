@@ -64,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
  - Added `GtPropertyStructContainer::entryAboutToBeRemoved(idx)` signal -  #1366
  - Fixe `GtPropertyStructContainer::clear()` not emitting signals notifying about removal of entries -  #1366
  - Made `metaObject()` and `unregisterClass()` in `GtAbstractObjectFactory` virtual - #552, #1647
+ - Added argument to `GtObjectMementoDiff` to override the factory being used for the memento diff. This facotry is - as of now - only needed for externalized objects. - #489
 
 ## [2.1.0-alpha.2] - 2026-11-09
 
