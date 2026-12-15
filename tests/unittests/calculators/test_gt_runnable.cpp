@@ -9,6 +9,8 @@
 
 #include <QDir>
 
+#include <stdexcept>
+
 #include "gt_abstractrunnable.h"
 #include "gt_calculator.h"
 #include "gt_object.h"
@@ -16,6 +18,7 @@
 #include "gt_objectpathproperty.h"
 #include "gt_project.h"
 #include "gt_runnable.h"
+#include "gt_task.h"
 
 class TestCalculatorRunnable : public GtAbstractRunnable
 {
@@ -50,6 +53,30 @@ public:
     }
 };
 
+class TestCrashRunnable : public GtRunnable
+{
+public:
+    int clearTempDirCalls = 0;
+    QString clearedPath;
+
+    QDir tempDir() override
+    {
+        return {};
+    }
+
+    bool clearTempDir(const QString& path) override
+    {
+        ++clearTempDirCalls;
+        clearedPath = path;
+        return true;
+    }
+
+    QString projectPath() override
+    {
+        return {};
+    }
+};
+
 class TestableCalculator : public GtCalculator
 {
 public:
@@ -57,19 +84,22 @@ public:
     bool warning = false;
     bool useTempPath = false;
     int runCalls = 0;
+    bool doCrash = false;
 
     bool run() override
     {
         ++runCalls;
 
-        if (warning)
-        {
-            setWarningFlag(true);
-        }
-
         if (useTempPath)
         {
             setTempPath("temp/calculator");
+        }
+
+        if (doCrash) throw std::runtime_error("WHAT");
+
+        if (warning)
+        {
+            setWarningFlag(true);
         }
 
         return runResult;
@@ -78,6 +108,16 @@ public:
     void enableTempRemoval(bool value)
     {
         m_deleteTempPath = value;
+    }
+};
+
+class TerminatingCrashingCalculator : public TestableCalculator
+{
+public:
+    bool run() override
+    {
+        setState(GtProcessComponent::TERMINATION_REQUESTED);
+        throw std::runtime_error("WHAT");
     }
 };
 
@@ -186,6 +226,93 @@ TEST_F(TestGtRunnable, localExecFailureMarksCalculatorFailed)
     EXPECT_FALSE(calc.exec());
     EXPECT_EQ(calc.runCalls, 1);
     EXPECT_EQ(calc.currentState(), GtProcessComponent::FAILED);
+}
+
+TEST_F(TestGtRunnable, localExecCrashMarksCalculatorFailed)
+{
+    TestCrashRunnable runnable;
+    TestableCalculator calc;
+    calc.doCrash = true;
+
+    ASSERT_TRUE(runnable.appendProcessComponent(&calc));
+
+    runnable.run();
+
+    EXPECT_EQ(calc.runCalls, 1);
+    EXPECT_EQ(calc.currentState(), GtProcessComponent::FAILED);
+    EXPECT_FALSE(runnable.successful());
+}
+
+TEST_F(TestGtRunnable, crashSkipsRemainingQueueEntries)
+{
+    TestCrashRunnable runnable;
+    TestableCalculator crashingCalc;
+    TestableCalculator queuedCalc;
+    crashingCalc.doCrash = true;
+
+    ASSERT_TRUE(runnable.appendProcessComponent(&crashingCalc));
+    ASSERT_TRUE(runnable.appendProcessComponent(&queuedCalc));
+
+    runnable.run();
+
+    EXPECT_EQ(crashingCalc.runCalls, 1);
+    EXPECT_EQ(queuedCalc.runCalls, 0);
+    EXPECT_EQ(crashingCalc.currentState(), GtProcessComponent::FAILED);
+    EXPECT_EQ(queuedCalc.currentState(), GtProcessComponent::SKIPPED);
+    EXPECT_FALSE(runnable.successful());
+}
+
+TEST_F(TestGtRunnable, crashInsideTaskFailsTaskAndMarksThrowerFailed)
+{
+    TestCrashRunnable runnable;
+    GtTask task;
+    TestableCalculator firstCalc;
+    TestableCalculator crashingCalc;
+    crashingCalc.doCrash = true;
+
+    ASSERT_TRUE(runnable.appendProcessComponent(&task));
+    ASSERT_TRUE(task.appendChild(&firstCalc));
+    ASSERT_TRUE(task.appendChild(&crashingCalc));
+
+    runnable.run();
+
+    EXPECT_EQ(firstCalc.runCalls, 1);
+    EXPECT_EQ(firstCalc.currentState(), GtProcessComponent::FINISHED);
+    EXPECT_EQ(crashingCalc.runCalls, 1);
+    EXPECT_EQ(crashingCalc.currentState(), GtProcessComponent::FAILED);
+    EXPECT_EQ(task.currentState(), GtProcessComponent::FAILED);
+    EXPECT_FALSE(runnable.successful());
+}
+
+TEST_F(TestGtRunnable, crashAfterTerminationRequestKeepsTerminatedState)
+{
+    TestCrashRunnable runnable;
+    TerminatingCrashingCalculator calc;
+
+    ASSERT_TRUE(runnable.appendProcessComponent(&calc));
+
+    runnable.run();
+
+    EXPECT_EQ(calc.currentState(), GtProcessComponent::TERMINATED);
+    EXPECT_FALSE(runnable.successful());
+}
+
+TEST_F(TestGtRunnable, crashCleansUpTemporaryDirectory)
+{
+    TestCrashRunnable runnable;
+    TestableCalculator calc;
+    calc.useTempPath = true;
+    calc.enableTempRemoval(true);
+    calc.doCrash = true;
+
+    ASSERT_TRUE(runnable.appendProcessComponent(&calc));
+
+    runnable.run();
+
+    EXPECT_EQ(calc.runCalls, 1);
+    EXPECT_EQ(calc.currentState(), GtProcessComponent::FAILED);
+    EXPECT_EQ(runnable.clearTempDirCalls, 1);
+    EXPECT_EQ(runnable.clearedPath, QString("temp/calculator"));
 }
 
 TEST_F(TestGtRunnable, unknownExecutionModeLeavesCalculatorInLocalMode)

@@ -20,6 +20,7 @@
 #include "gt_objectpathproperty.h"
 #include "gt_modeproperty.h"
 #include "gt_calculatorfactory.h"
+#include "gt_finally.h"
 #include "gt_logging.h"
 
 #include "gt_calculator.h"
@@ -83,6 +84,20 @@ GtCalculator::exec()
         setState(GtCalculator::FAILED);
         return false;
     }
+
+    // ensure the temporary directory is removed even if the execution
+    // throws an exception
+    const auto _ = gt::finally([this]() {
+        // handle temporary path cleanup
+        if (!tempPath().isEmpty() && m_deleteTempPath)
+        {
+            if (runnable() && !runnable()->clearTempDir(tempPath()))
+            {
+                gtWarning()
+                    << tr("could not remove temp dir") << "! - " << tempPath();
+            }
+        }
+    });
 
     // collect all calculator properties
     QList<GtAbstractProperty*> props = fullPropertyList();
@@ -160,19 +175,6 @@ GtCalculator::exec()
             // execution failed
             setState(GtCalculator::FAILED);
             return false;
-        }
-    }
-
-    // handle temporary path cleanup
-    if (!tempPath().isEmpty() && m_deleteTempPath)
-    {
-        if (runnable())
-        {
-            if (!runnable()->clearTempDir(tempPath()))
-            {
-                gtWarning() << tr("could not remove temp dir") << "! - "
-                            << tempPath();
-            }
         }
     }
 
