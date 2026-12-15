@@ -48,7 +48,7 @@ findCrashedComponent(GtProcessComponent* pc)
         for (GtProcessComponent* child :
              thrower->findDirectChildren<GtProcessComponent*>())
         {
-            auto const state = child->currentState();
+            const auto state = child->currentState();
 
             if (state == GtProcessComponent::RUNNING ||
                 state == GtProcessComponent::CONNECTING)
@@ -82,18 +82,18 @@ resetStatesAfterCrash(GtProcessComponent* comp)
 
     switch (comp->currentState())
     {
-        case GtProcessComponent::RUNNING:
-        case GtProcessComponent::CONNECTING:
-            comp->setState(GtProcessComponent::FAILED);
-            break;
-        case GtProcessComponent::QUEUED:
-            comp->setState(GtProcessComponent::SKIPPED);
-            break;
-        case GtProcessComponent::TERMINATION_REQUESTED:
-            comp->setState(GtProcessComponent::TERMINATED);
-            break;
-        default:
-            break;
+    case GtProcessComponent::RUNNING:
+    case GtProcessComponent::CONNECTING:
+        comp->setState(GtProcessComponent::FAILED);
+        break;
+    case GtProcessComponent::QUEUED:
+        comp->setState(GtProcessComponent::SKIPPED);
+        break;
+    case GtProcessComponent::TERMINATION_REQUESTED:
+        comp->setState(GtProcessComponent::TERMINATED);
+        break;
+    default:
+        break;
     }
 
     for (GtProcessComponent* child :
@@ -200,7 +200,7 @@ GtRunnable::run()
             // the component that actually threw is marked as failed; a
             // thrower whose termination has already been requested keeps
             // its terminated state
-            auto const throwerState = thrower->currentState();
+            const auto throwerState = thrower->currentState();
 
             if (throwerState == GtProcessComponent::SKIPPED ||
                 throwerState == GtProcessComponent::FAILED)

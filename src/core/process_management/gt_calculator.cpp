@@ -87,15 +87,14 @@ GtCalculator::exec()
 
     // ensure the temporary directory is removed even if the execution
     // throws an exception
-    const auto _ = gt::finally([this]()
-    {
+    const auto _ = gt::finally([this]() {
         // handle temporary path cleanup
         if (!tempPath().isEmpty() && m_deleteTempPath)
         {
             if (runnable() && !runnable()->clearTempDir(tempPath()))
             {
-                gtWarning() << tr("could not remove temp dir") << "! - "
-                            << tempPath();
+                gtWarning()
+                    << tr("could not remove temp dir") << "! - " << tempPath();
             }
         }
     });
