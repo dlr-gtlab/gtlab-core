@@ -8,12 +8,33 @@
  *  Tel.: +49 2203 601 2907
  */
 
-#include <QScrollBar>
-#include <QKeyEvent>
+#include "gt_processview.h"
 
 #include "gt_application.h"
 #include "gt_icons.h"
-#include "gt_processview.h"
+
+#include <QKeyEvent>
+#include <QScrollBar>
+
+#include <algorithm>
+#include <iterator>
+
+namespace
+{
+
+constexpr struct
+{
+    const char* id;
+    GtProcessMoveDirection direction;
+} moveShortcuts[] = {
+    {"moveProcessComponentUp", GtProcessMoveDirection::Up},
+    {"moveProcessComponentDown", GtProcessMoveDirection::Down},
+    {"moveProcessComponentToParent", GtProcessMoveDirection::ToParent},
+    {"moveProcessComponentToNextSubTask",
+     GtProcessMoveDirection::ToNextSubTask},
+};
+
+} // namespace
 
 GtProcessView::GtProcessView(QWidget* parent) : GtTreeView(parent)
 {
@@ -43,6 +64,26 @@ GtProcessView::keyPressEvent(QKeyEvent* event)
 {
     if (selectionModel())
     {
+        const auto selectedRows = selectionModel()->selectedRows(0);
+        if (selectedRows.size() == 1)
+        {
+            const auto begin = std::begin(moveShortcuts);
+            const auto end = std::end(moveShortcuts);
+            const auto match =
+                std::find_if(begin, end, [event](const auto& shortcut) {
+                    return gtApp->compareKeyEvent(event, shortcut.id,
+                                                  "GtProcessDock");
+                });
+
+            if (match != end)
+            {
+                emit moveProcessElement(selectedRows.constFirst(),
+                                        match->direction);
+                event->accept();
+                return;
+            }
+        }
+
         QList<QModelIndex> indexes = selectionModel()->selectedIndexes();
 
         if (indexes.size() == 2)

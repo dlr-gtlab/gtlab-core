@@ -23,6 +23,7 @@
 #include "gt_searchwidget.h"
 #include "gt_task.h"
 #include "gt_calculator.h"
+#include "gt_processcomponent.h"
 #include "gt_processfactory.h"
 #include "gt_objectmemento.h"
 #include "gt_processwizard.h"
@@ -80,6 +81,37 @@ using namespace gt::gui;
 
 namespace
 {
+
+struct ProcessMoveAction
+{
+    GtProcessMoveDirection direction{GtProcessMoveDirection::Down};
+    Qt::Key shortcutKey{Qt::Key_unknown};
+    QString shortcutId{};
+    QString text{};
+    gt::gui::Icon (*icon)();
+};
+
+const ProcessMoveAction processMoveActions[] = {
+    {GtProcessMoveDirection::Up, Qt::Key_Up, "moveProcessComponentUp",
+     QT_TRANSLATE_NOOP("GtProcessDock", "Move up"), gt::gui::icon::arrowUp},
+    {GtProcessMoveDirection::Down, Qt::Key_Down, "moveProcessComponentDown",
+     QT_TRANSLATE_NOOP("GtProcessDock", "Move down"), gt::gui::icon::arrowDown},
+    {GtProcessMoveDirection::ToParent, Qt::Key_Left,
+     "moveProcessComponentToParent",
+     QT_TRANSLATE_NOOP("GtProcessDock", "Move to parent"),
+     gt::gui::icon::arrowLeft},
+    {GtProcessMoveDirection::ToNextSubTask, Qt::Key_Right,
+     "moveProcessComponentToNextSubTask",
+     QT_TRANSLATE_NOOP("GtProcessDock", "Move to next sub-task"),
+     gt::gui::icon::arrowRight},
+};
+
+bool
+canMoveProcessComponent(const GtProcessComponent& component)
+{
+    return component.isReady() && !component.isDummy() &&
+           !component.hasDummyParents();
+}
 
 inline bool useExtendedProcessExecutor()
 {
@@ -307,6 +339,15 @@ GtProcessDock::GtProcessDock()
             SLOT(skipComponents(const QList<QModelIndex>&,bool)));
     connect(m_view, SIGNAL(renameProcessElement(QModelIndex)),
             SLOT(renameElement()));
+    connect(m_view, &GtProcessView::moveProcessElement, this,
+            [this](const QModelIndex& index, GtProcessMoveDirection direction) {
+                auto* component = qobject_cast<GtProcessComponent*>(
+                    gtDataModel->objectFromIndex(mapToSource(index)));
+                if (component)
+                {
+                    moveProcessComponent(*component, direction);
+                }
+            });
 
     connect(m_runButton, SIGNAL(clicked(bool)), SLOT(runProcess()));
     connect(m_addElementButton, SIGNAL(clicked(bool)), SLOT(addElement()));
@@ -339,6 +380,12 @@ GtProcessDock::GtProcessDock()
     registerShortCut("runProcess", QKeySequence(Qt::CTRL | Qt::Key_R));
     registerShortCut("unskipProcess", QKeySequence(Qt::CTRL | Qt::Key_T));
     registerShortCut("skipProcess", QKeySequence(Qt::CTRL | Qt::Key_G));
+
+    for (const auto& action : processMoveActions)
+    {
+        registerShortCut(action.shortcutId,
+                         QKeySequence(Qt::CTRL | action.shortcutKey));
+    }
 
     // udpate executor
     onExecutorChanged(&gt::currentProcessExecutor());
@@ -1382,6 +1429,30 @@ GtProcessDock::processContextMenu(GtProcessComponent& obj,
 
     menu.addSeparator();
 
+    auto* moveMenu = menu.addMenu(gt::gui::icon::cursorMove(), tr("Move"));
+    const QPointer<GtProcessComponent> component(&obj);
+    for (const auto& action : processMoveActions)
+    {
+        const auto direction = action.direction;
+        auto moveAction = gt::gui::makeAction(
+            tr(action.text.toLatin1()),
+            [this, component, direction](GtObject*) {
+                if (component)
+                {
+                    moveProcessComponent(*component, direction);
+                }
+            });
+        moveAction.setIcon(action.icon())
+            .setShortCut(getShortCut(action.shortcutId))
+            .setVerificationMethod([this, component, direction](GtObject*) {
+                return component &&
+                       processMoveDestination(*component, direction).parent;
+            });
+        gt::gui::addToMenu(moveAction, *moveMenu, nullptr);
+    }
+
+    menu.addSeparator();
+
     // importer menu
     if (auto* imenu = gt::gui::addImportMenu(menu, obj))
     {
@@ -2251,6 +2322,97 @@ void
 GtProcessDock::onRowsMoved()
 {
     gtApp->endCommand(m_command);
+}
+
+GtProcessDock::MoveDestination
+GtProcessDock::processMoveDestination(GtProcessComponent& component,
+                                      GtProcessMoveDirection direction)
+{
+    auto* parent = component.parentObject();
+    if (!parent || !canMoveProcessComponent(component))
+    {
+        return {};
+    }
+
+    MoveDestination destination;
+    switch (direction)
+    {
+    case GtProcessMoveDirection::Up:
+    case GtProcessMoveDirection::Down: {
+        const auto current =
+            mapFromSource(gtDataModel->indexFromObject(&component));
+        if (!current.isValid())
+        {
+            return {};
+        }
+
+        const bool movingDown = direction == GtProcessMoveDirection::Down;
+        const auto neighbor =
+            current.sibling(current.row() + (movingDown ? 1 : -1), 0);
+        const auto sourceNeighbor = mapToSource(neighbor);
+        if (!sourceNeighbor.isValid())
+        {
+            return {};
+        }
+
+        // Qt expects the insertion row before removing the source row.
+        destination = {parent, sourceNeighbor.row() + (movingDown ? 1 : 0)};
+        break;
+    }
+    case GtProcessMoveDirection::ToParent:
+        if (auto* parentTask = qobject_cast<GtTask*>(parent))
+        {
+            destination = {qobject_cast<GtTask*>(parentTask->parentObject()),
+                           parentTask->childNumber()};
+        }
+        break;
+    case GtProcessMoveDirection::ToNextSubTask: {
+        if (!qobject_cast<GtTask*>(parent))
+        {
+            return {};
+        }
+
+        const auto siblings = parent->findDirectChildren();
+        for (int row = component.childNumber() + 1; row < siblings.size();
+             ++row)
+        {
+            if (auto* task = qobject_cast<GtTask*>(siblings.at(row)))
+            {
+                destination = {task, 0};
+                break;
+            }
+        }
+        break;
+    }
+    }
+
+    auto* destinationTask = qobject_cast<GtTask*>(destination.parent);
+    if (destinationTask && (!canMoveProcessComponent(*destinationTask) ||
+                            (destinationTask != parent &&
+                             !destinationTask->canAppendChild(&component))))
+    {
+        return {};
+    }
+
+    return destination;
+}
+
+void
+GtProcessDock::moveProcessComponent(GtProcessComponent& component,
+                                    GtProcessMoveDirection direction)
+{
+    const auto destination = processMoveDestination(component, direction);
+    if (!destination.parent)
+    {
+        return;
+    }
+
+    if (!m_model->moveComponent(component, destination.parent, destination.row))
+    {
+        gtError() << tr("Could not move process component %1 to %2.")
+                         .arg(component.objectName(),
+                              destination.parent->objectName());
+    }
 }
 
 void

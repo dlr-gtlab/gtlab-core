@@ -15,6 +15,14 @@
 
 class GtObject;
 
+enum class GtProcessMoveDirection
+{
+    Up,
+    Down,
+    ToParent,
+    ToNextSubTask
+};
+
 /**
  * @brief The GtProcessView class
  */
@@ -77,6 +85,14 @@ signals:
      * @param index - modelindex for which the signal is emited
      */
     void cloneProcessElement(const QModelIndex& index);
+
+    /**
+     * @brief Requests a move of the selected process element.
+     * @param index Index of the selected element in the view model.
+     * @param direction Requested move direction.
+     */
+    void moveProcessElement(const QModelIndex& index,
+                            GtProcessMoveDirection direction);
 
     /**
      * @brief deleteProcessElements

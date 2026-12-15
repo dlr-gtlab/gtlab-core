@@ -20,7 +20,6 @@
 #include "gt_calculator.h"
 #include "gt_calculatorfactory.h"
 #include "gt_datamodel.h"
-#include "gt_processfactory.h"
 #include "gt_task.h"
 #include "gt_taskfactory.h"
 #include "gt_taskanalysis.h"
@@ -336,123 +335,116 @@ GtProcessComponentModel::moveRows(const QModelIndex& sourceParent,
     }
 
 
-
-    if (destinationChild == -1)
+    const bool sameParent = srcParentObj == dstParentObj;
+    if (sameParent && destinationChild >= sourceRow &&
+        destinationChild <= sourceRow + count)
     {
-        // append children
-
-        // handle source == destination
-        if (srcParentObj == dstParentObj)
-        {
-            foreach (GtObject* child, objsToMove)
-            {
-                child->disconnectFromParent();
-                dstParentObj->appendChild(child);
-            }
-        }
-        else
-        {
-            foreach (GtObject* child, objsToMove)
-            {
-                dstParentObj->appendChild(child);
-            }
-        }
+        return false;
     }
-    else
+
+    if (!sameParent && !dstParentObj->canAppendChildren(objsToMove))
     {
-        // insert children
+        return false;
+    }
 
-        // handle source == destination
-        if (srcParentObj == dstParentObj)
+    if (destinationChild < 0)
+    {
+        destinationChild = nodc;
+    }
+
+    if (sameParent && sourceRow < destinationChild)
+    {
+        destinationChild -= count;
+    }
+
+    for (int i = 0; i < count; ++i)
+    {
+        auto* child = objsToMove.at(i);
+        if (sameParent)
         {
-            if (sourceRow == destinationChild ||
-                    sourceRow == (destinationChild - 1))
-            {
-                return false;
-            }
+            child->disconnectFromParent();
+        }
 
-            if (sourceRow < destinationChild)
-            {
-                destinationChild = destinationChild - count;
-            }
+        // Cross-parent insertion reparents the child only after validation.
+        if (dstParentObj->insertChild(destinationChild + i, child))
+        {
+            continue;
+        }
 
-            foreach (GtObject* child, objsToMove)
+        for (int moved = 0; moved < i; ++moved)
+        {
+            objsToMove.at(moved)->disconnectFromParent();
+        }
+
+        const int restoreCount = sameParent ? i + 1 : i;
+        for (int moved = 0; moved < restoreCount; ++moved)
+        {
+            auto* originalChild = objsToMove.at(moved);
+            if (!srcParentObj->insertChild(sourceRow + moved, originalChild))
             {
-                child->disconnectFromParent();
-                dstParentObj->insertChild(destinationChild, child);
-                destinationChild++;
+                gtError() << tr("Could not restore process component")
+                          << originalChild->objectName();
             }
         }
-        else
-        {
-            foreach (GtObject* child, objsToMove)
-            {
-                child->disconnectFromParent();
-                dstParentObj->insertChild(destinationChild, child);
-                destinationChild++;
-            }
-        }
+
+        return false;
     }
 
     return true;
 }
 
 bool
-GtProcessComponentModel::canDropMimeData(const QMimeData* data,
-        Qt::DropAction /*action*/,
-        int /*row*/, int column,
-        const QModelIndex& parent) const
+GtProcessComponentModel::canDropMimeData(const QMimeData* mimeData,
+                                         Qt::DropAction action, int row,
+                                         int column,
+                                         const QModelIndex& parent) const
 {
-    if (column > 0)
+    if (!mimeData || action != Qt::MoveAction || column > 0 ||
+        !parent.isValid() || parent.model() != this || parent.column() != 0 ||
+        row < -1 || row > rowCount(parent))
     {
         return false;
     }
 
-    if (parent.column() > 0)
+    auto* destination = static_cast<GtObject*>(parent.internalPointer());
+    auto* taskGroup = qobject_cast<GtTaskGroup*>(destination);
+    if (!taskGroup)
+    {
+        taskGroup = destination->findParent<GtTaskGroup*>();
+    }
+
+    const GtObjectMemento memento(mimeData->data(QStringLiteral("GtObject")));
+    if (!taskGroup || memento.isNull())
     {
         return false;
     }
 
-    // recreate object from mimedata
-    GtObject* obj = gtDataModel->objectFromMimeData(data, true,
-                    gtProcessFactory);
-
-    // check object
-    if (!obj)
+    auto* component = qobject_cast<GtProcessComponent*>(
+        taskGroup->getObjectByUuid(memento.uuid()));
+    if (!component || !component->parentObject())
     {
-        gtError() << tr("Could not restore object from mimedata!");
         return false;
     }
 
-    // get parent object
-    GtObject* parentObj = static_cast<GtObject*>(parent.internalPointer());
-
-    if (qobject_cast<GtCalculator*>(obj))
+    const bool isTask = qobject_cast<GtTask*>(component);
+    if ((!isTask && !qobject_cast<GtCalculator*>(component)) ||
+        (!qobject_cast<GtTask*>(destination) &&
+         !(isTask && qobject_cast<GtTaskGroup*>(destination))))
     {
-        // handle calculator drop
-        if (qobject_cast<GtTask*>(parentObj))
-        {
-            return true;
-        }
+        return false;
     }
-    else if (const GtTask* task = qobject_cast<GtTask*>(obj))
-    {
-        // handle task drop
-        if (qobject_cast<GtTaskGroup*>(parentObj))
-        {
-            return true;
-        }
 
-        if (const GtTask* parentTask = qobject_cast<GtTask*>(parentObj))
+    for (auto* ancestor = destination; ancestor;
+         ancestor = ancestor->parentObject())
+    {
+        if (ancestor == component)
         {
-            if (parentTask != task)
-            {
-                return true;
-            }
+            return false;
         }
     }
 
-    return false;
+    return destination == component->parentObject() ||
+           destination->canAppendChild(component);
 }
 
 bool
@@ -461,18 +453,7 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
                                       int row, int column,
                                       const QModelIndex& destinationIndex)
 {
-    if (column > 0)
-    {
-        return false;
-    }
-
-    // check action -> only move action is supported
-    if (action != Qt::MoveAction)
-    {
-        return false;
-    }
-
-    if (!destinationIndex.isValid())
+    if (!canDropMimeData(mimeData, action, row, column, destinationIndex))
     {
         return false;
     }
@@ -589,6 +570,13 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
         return false;
     }
 
+    const int destinationRowCount = rowCount(destinationIndex);
+    const int destinationRow = row < 0 ? destinationRowCount : row;
+    if (destinationRow > destinationRowCount)
+    {
+        return false;
+    }
+
     auto pCompMoved = qobject_cast<GtProcessComponent*>(droppedObject);
 
     std::optional<gt::process::PropertyConnectionMovePlan> movePlanReturn;
@@ -601,35 +589,18 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
     }
 
 
-    if (row >= 0)
+    if (!beginMoveRows(droppedObjectParentIndex, droppedObjectSrcRow,
+                       droppedObjectSrcRow, destinationIndex, destinationRow))
     {
-        beginMoveRows(droppedObjectParentIndex, droppedObjectSrcRow,
-                      droppedObjectSrcRow, destinationIndex, row);
-
-        if (!moveRow(droppedObjectParentIndex, droppedObjectSrcRow,
-                     destinationIndex, row))
-        {
-            gtDebug() << tr("Move rows failed!");
-
-            return false;
-        }
-
+        return false;
     }
-    else
+
+    if (!moveRow(droppedObjectParentIndex, droppedObjectSrcRow,
+                 destinationIndex, destinationRow))
     {
-        const int destinationRowCount = rowCount(destinationIndex);
-
-        beginMoveRows(droppedObjectParentIndex, droppedObjectSrcRow,
-                      droppedObjectSrcRow, destinationIndex,
-                      destinationRowCount);
-
-        if (!moveRow(droppedObjectParentIndex, droppedObjectSrcRow,
-                     destinationIndex, destinationRowCount))
-        {
-            gtDebug() << tr("Move rows failed!");
-
-            return false;
-        }
+        gtDebug() << tr("Move rows failed!");
+        endMoveRows();
+        return false;
     }
 
     if (movePlanReturn.has_value())
@@ -650,6 +621,37 @@ GtProcessComponentModel::dropMimeData(const QMimeData* mimeData,
     endMoveRows();
 
     return true;
+}
+
+bool
+GtProcessComponentModel::moveComponent(GtProcessComponent& obj,
+                                       GtObject* destinationParent, int row)
+{
+    if (!destinationParent)
+    {
+        return false;
+    }
+
+    const QModelIndex destinationIndex =
+        mapFromSource(gtDataModel->indexFromObject(destinationParent));
+    if (!destinationIndex.isValid())
+    {
+        return false;
+    }
+
+    // build mime data from the object to move, preserving its UUID
+    std::unique_ptr<QMimeData> mimeData(
+        gtDataModel->mimeDataFromObject(&obj, false));
+    if (!mimeData)
+    {
+        gtError() << tr("Could not create mime data for moving object!");
+
+        return false;
+    }
+
+    // perform the move exactly like a drag and drop
+    return dropMimeData(mimeData.get(), Qt::MoveAction, row, 0,
+                        destinationIndex);
 }
 
 Qt::ItemFlags
