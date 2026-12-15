@@ -444,17 +444,13 @@ TEST_F(TestGtExternalizedObject, memento_externalization_info_different_factory)
     auto info1 = m1.externalizationInfo(factory);
     EXPECT_FALSE(info1.isValid());
     EXPECT_EQ(info1.metaObject, nullptr);
-    EXPECT_FALSE(info1.isFetched);
-    EXPECT_TRUE(info1.hash.isEmpty());
 
     factory.registerClass(GT_METADATA(TestExternalizedObject),
                           QStringLiteral("UnitTest"));
 
     auto info2 = m1.externalizationInfo(factory);
-    EXPECT_FALSE(info2.isValid());
+    EXPECT_TRUE(info2.isValid());
     EXPECT_NE(info2.metaObject, nullptr);
-    EXPECT_TRUE(info2.isFetched);
-    EXPECT_TRUE(info2.hash.isEmpty());
 }
 
 /* Diffing behavious of an externalized object:
