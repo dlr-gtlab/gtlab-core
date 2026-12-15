@@ -1847,7 +1847,7 @@ TEST_F(TestGtObjectMementoDiff, externalizedMementosIdenticalStateNoFetch)
 
     // the memento must carry the externalization info
     const auto info = mem1.externalizationInfo(*gtObjectFactory);
-    EXPECT_TRUE(info.isValid());
+    EXPECT_TRUE(info.isExternalizedObject());
     EXPECT_FALSE(info.isFetched);
     EXPECT_EQ(info.hash, extObj->extHash());
 }
@@ -2158,7 +2158,7 @@ TEST_F(TestGtObjectMementoDiff, externalizedMementosFetchedIdenticalNoFetch)
 
     // the memento carries the fetched externalization info
     const auto info = mem1.externalizationInfo(*gtObjectFactory);
-    EXPECT_TRUE(info.isValid());
+    EXPECT_TRUE(info.isExternalizedObject());
     EXPECT_TRUE(info.isFetched);
     EXPECT_EQ(info.hash, extObj->extHash());
 }

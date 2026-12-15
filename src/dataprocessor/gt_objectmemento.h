@@ -309,7 +309,15 @@ public:
 
         /// Whether the memento belongs to an externalized object. Member
         /// variables shoould not be used if the object is failed or invalid.
-        bool isValid() const { return metaObject != nullptr; }
+        bool isExternalizedObject() const
+        {
+            return metaObject != nullptr;
+        }
+        GT_DEPRECATED_REMOVED_IN(2, 2, "use `isExternalizedObject` instead")
+        bool isValid() const
+        {
+            return isExternalizedObject();
+        }
 
         /// Whether the memento belongs to an unknown class or the creation
         /// failed otherwise. Member variables shoould not be used if the object

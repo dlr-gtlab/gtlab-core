@@ -191,7 +191,7 @@ fetchExternalizedMementos(const GtObjectMemento& leftOrig,
     if (externalizationInfoLeft.failed()) return {false};
 
     // not an externalized object -> nothing to do
-    if (!externalizationInfoLeft.isValid()) return {};
+    if (!externalizationInfoLeft.isExternalizedObject()) return {true};
 
     auto const externalizationInfoRight = rightOrig.externalizationInfo(factory);
     if (externalizationInfoRight.failed())
@@ -202,7 +202,7 @@ fetchExternalizedMementos(const GtObjectMemento& leftOrig,
         return {false};
     }
 
-    assert(externalizationInfoRight.isValid());
+    assert(externalizationInfoRight.isExternalizedObject());
 
     // check if we can diff the data
     if (!externalizationInfoLeft.isFetched &&
@@ -218,7 +218,7 @@ fetchExternalizedMementos(const GtObjectMemento& leftOrig,
     if (externalizationInfoLeft.isFetched && externalizationInfoRight.isFetched)
     {
         // nothing to do here ->  both object mementos are fetched!
-        return {};
+        return {true};
     }
 
     auto tmpInstanceLeft  = std::unique_ptr<QObject>(externalizationInfoLeft.metaObject->newInstance());
@@ -236,7 +236,7 @@ fetchExternalizedMementos(const GtObjectMemento& leftOrig,
         gtError() << QObject::tr("Failed to restore externalized object data "
                                  "of '%1' for diff creation!")
                      .arg(leftOrig.ident());
-        return { false };
+        return {false};
     }
 
     // check which memento to fetch
@@ -253,17 +253,17 @@ fetchExternalizedMementos(const GtObjectMemento& leftOrig,
     if (externalizationInfo.hash == fetchedObject->calcExtHash())
     {
         // nothing to do here -> diffs are equal
-        return {};
+        return {true};
     }
 
     if (!objectToFetch->internalize())
     {
         gtError() << QObject::tr("Failed to internalize %1 memento for '%2'!")
                      .arg(fetchLeft ? "left" : "right", leftOrig.ident());
-        return { false };
+        return {false};
     }
 
-    FetchMementoResult result{};
+    FetchMementoResult result{true};
     (fetchLeft ? result.left : result.right) = objectToFetch->toMemento();
     return result;
 }
