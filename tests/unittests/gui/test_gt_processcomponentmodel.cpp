@@ -475,3 +475,37 @@ TEST(GtProcessComponentModelTest,
     ASSERT_EQ(parentTask->findDirectChildren<GtProcessComponent*>().size(), 0);
     ASSERT_EQ(siblingTask->findDirectChildren<GtProcessComponent*>().size(), 1);
 }
+
+TEST(GtProcessComponentModelTest, rejectedMovePreservesSourceParentAndOrder)
+{
+    class RejectingTask : public TestTaskWithProperty
+    {
+        bool childAccepted(GtObject*) override
+        {
+            return false;
+        }
+    };
+
+    GtTaskGroup group;
+    auto* sourceTask = new TestTaskWithProperty;
+    auto* destinationTask = new RejectingTask;
+    group.appendChild(sourceTask);
+    group.appendChild(destinationTask);
+
+    auto* calcA = new TestGtCalculator;
+    auto* calcB = new TestGtCalculator;
+    sourceTask->appendChild(calcA);
+    sourceTask->appendChild(calcB);
+
+    ProcessDropDataModel dataModel(group);
+    GtProcessComponentModel processModel;
+    processModel.setSourceModel(&dataModel);
+
+    EXPECT_FALSE(processModel.moveComponent(*calcA, destinationTask, 0));
+    EXPECT_FALSE(processModel.moveComponent(*calcA, calcB, 0));
+    EXPECT_EQ(calcA->parentObject(), sourceTask);
+
+    const QList<GtProcessComponent*> expected{calcA, calcB};
+    EXPECT_EQ(sourceTask->findDirectChildren<GtProcessComponent*>(), expected);
+    EXPECT_TRUE(destinationTask->findDirectChildren<GtObject*>().isEmpty());
+}

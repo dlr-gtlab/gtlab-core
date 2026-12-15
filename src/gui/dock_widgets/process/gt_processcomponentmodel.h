@@ -79,14 +79,14 @@ protected:
 
     /**
      * @brief canDropMimeData
-     * @param data
+     * @param mimeData
      * @param action
      * @param row
      * @param column
      * @param parent
      * @return
      */
-    bool canDropMimeData(const QMimeData* data, Qt::DropAction action,
+    bool canDropMimeData(const QMimeData* mimeData, Qt::DropAction action,
                          int row, int column,
                          const QModelIndex& parent) const override;
 
