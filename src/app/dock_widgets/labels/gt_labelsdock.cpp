@@ -59,6 +59,7 @@ GtLabelsDock::GtLabelsDock() :
     m_model->setSourceModel(m_styledModel);
 
     m_listView = new GtListView;
+    m_listView->setViewOptions(gt::gui::ConsumeSearchEvent);
     m_listView->setContextMenuPolicy(Qt::CustomContextMenu);
     m_listView->setItemDelegate(new GtLabelDelegate(this));
     m_listView->setSelectionMode(GtListView::ExtendedSelection);

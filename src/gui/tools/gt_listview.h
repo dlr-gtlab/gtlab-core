@@ -12,6 +12,7 @@
 #define GTLISTVIEW_H
 
 #include "gt_gui_exports.h"
+#include "gt_guiutilities.h"
 
 #include <QListView>
 
@@ -29,6 +30,9 @@ public:
      * @param parent - Widget as parent of view
      */
     explicit GtListView(QWidget* parent = nullptr);
+
+    void setViewOptions(gt::gui::ViewKeyHandlingFlags flags);
+    gt::gui::ViewKeyHandlingFlags viewOptions() const;
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;

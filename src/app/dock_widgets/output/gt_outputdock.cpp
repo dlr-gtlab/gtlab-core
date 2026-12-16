@@ -290,6 +290,7 @@ GtOutputDock::GtOutputDock()
             &GtOutputDock::goToPrevMatch);
 
     m_logView = new GtTableView;
+    m_logView->setViewOptions(gt::gui::ConsumeCopyEvent);
     m_logView->setFrameStyle(QFrame::NoFrame);
     m_logView->setContextMenuPolicy(Qt::CustomContextMenu);
     m_logView->setSelectionMode(QAbstractItemView::ExtendedSelection);

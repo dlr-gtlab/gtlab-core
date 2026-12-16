@@ -17,6 +17,8 @@
 
 GtProcessView::GtProcessView(QWidget* parent) : GtTreeView(parent)
 {
+    setViewOptions(gt::gui::ConsumeSearchEvent);
+
     setHeaderHidden(true);
     setAnimated(true);
     setAlternatingRowColors(true);

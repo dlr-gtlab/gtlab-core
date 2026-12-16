@@ -12,6 +12,7 @@
 #define GTTREEVIEW_H
 
 #include "gt_gui_exports.h"
+#include "gt_guiutilities.h"
 
 #include <QTreeView>
 
@@ -28,6 +29,9 @@ public:
      * @param Parent widget.
      */
     explicit GtTreeView(QWidget* parent = nullptr);
+
+    void setViewOptions(gt::gui::ViewKeyHandlingFlags flags);
+    gt::gui::ViewKeyHandlingFlags viewOptions() const;
 
 protected:
     /**

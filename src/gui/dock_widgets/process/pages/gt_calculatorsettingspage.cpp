@@ -39,6 +39,7 @@ GtCalculatorSettingsPage::GtCalculatorSettingsPage(GtProject* project,
     layout->setSpacing(0);
 
     m_view = new GtPropertyTreeView(project, this);
+    m_view->setViewOptions(gt::gui::ConsumeSearchEvent);
     m_view->setFrameStyle(QTreeView::NoFrame);
 
     layout->addWidget(m_view);

@@ -56,6 +56,7 @@ GtPropertiesDock::GtPropertiesDock() : m_obj(nullptr)
     m_tab = new QTabWidget;
 
     m_treeView = new GtPropertyTreeView(gtApp->session());
+    m_treeView->setViewOptions(gt::gui::ConsumeSearchEvent);
 
     m_treeView->setColumnWidth(0, 100);
     m_treeView->setColumnWidth(1, 70);
