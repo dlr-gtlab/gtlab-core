@@ -263,6 +263,7 @@ GtMdiItem::customId(GtObject* /*obj*/)
 }
 
 void
+// cppcheck-suppress functionStatic
 GtMdiItem::setSubWin(QWidget* w)
 {
     Q_UNUSED(w);

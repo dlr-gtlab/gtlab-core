@@ -53,6 +53,7 @@ GtMdiLauncher::setMdiArea(QTabWidget* area)
 }
 
 bool
+// cppcheck-suppress functionStatic
 GtMdiLauncher::registerCollection(const QString& str,
                                   GtCollectionInterface* coll)
 {
@@ -60,6 +61,7 @@ GtMdiLauncher::registerCollection(const QString& str,
 }
 
 bool
+// cppcheck-suppress functionStatic
 GtMdiLauncher::registerMdiWidgets(const QList<QMetaObject>& mdiItems)
 {
     // GuiFactory registers objects names previously registered here
@@ -67,6 +69,7 @@ GtMdiLauncher::registerMdiWidgets(const QList<QMetaObject>& mdiItems)
 }
 
 bool
+// cppcheck-suppress functionStatic
 GtMdiLauncher::registerDockWidget(QMetaObject metaObj)
 {
     return GtGuiFactory::instance().registerDockWidget(metaObj, coreModuleId());
@@ -83,6 +86,7 @@ GtMdiLauncher::dockWidgetsExist(const QList<QMetaObject>& metaData)
 }
 
 bool
+// cppcheck-suppress functionStatic
 GtMdiLauncher::registerDockWidgets(const QList<QMetaObject>& metaData)
 {
     return GtGuiFactory::instance().registerDockWidgets(metaData,

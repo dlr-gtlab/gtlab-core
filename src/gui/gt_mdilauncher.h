@@ -75,7 +75,6 @@ public:
      * @return true on success
      */
     GT_DEPRECATED_REMOVED_IN(2, 2, "No replacement. No longer registers names.")
-    // cppcheck-suppress functionStatic
     bool registerMdiWidgets(const QList<QMetaObject>& mdiItems);
 
     /**
@@ -231,7 +230,6 @@ public:
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtGuiFactory::registerDockWidget` "
                              "(no longer public API)")
-    // cppcheck-suppress functionStatic
     bool registerDockWidget(QMetaObject metaObj);
 
     /** DEPRECATED API **/
@@ -368,7 +366,6 @@ protected:
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtGuiFactory::registerDockWidgets` "
                              "(no longer public API)")
-    // cppcheck-suppress functionStatic
     bool registerDockWidgets(const QList<QMetaObject>& metaData);
 
     /**
@@ -380,7 +377,6 @@ protected:
     GT_DEPRECATED_REMOVED_IN(2, 2,
                              "use `GtCollectionRegistry::registerCollection` "
                              "(no longer public API)")
-    // cppcheck-suppress functionStatic
     bool registerCollection(const QString& str, GtCollectionInterface* coll);
 
 private:
