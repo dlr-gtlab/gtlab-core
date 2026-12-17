@@ -34,52 +34,11 @@
 #include "gt_moduleloader.h"
 #include "gt_datamodel.h"
 #include "gt_refusedpluginsdialog.h"
-#include "gt_mdilauncher.h"
-
-#include "gt_mementoviewer.h"
-#include "gt_templateviewer.h"
-#include "gt_labelusageviewer.h"
-#include "gt_sessionviewer.h"
-#include "gt_stateviewer.h"
-#include "gt_collectioneditor.h"
-#include "gt_startuppage.h"
-#include "gt_examplesmdiwidget.h"
-
-// dock widgets
-#include "gt_outputdock.h"
-#include "gt_explorerdock.h"
-#include "gt_processdock.h"
-#include "gt_propertiesdock.h"
-#include "gt_labelsdock.h"
-#include "gt_postdock.h"
 #include "gt_splashscreen.h"
 
 #ifdef GT_MODELTEST
 #include <QAbstractItemModelTester>
 #endif
-
-void
-registerWidgets()
-{
-    const QString coreId = GtAbstractObjectFactory::coreModuleId();
-
-    gtMdiLauncher->registerClass(GT_METADATA(GtMementoViewer), coreId);
-    gtMdiLauncher->registerClass(GT_METADATA(GtTemplateViewer), coreId);
-    gtMdiLauncher->registerClass(GT_METADATA(GtLabelUsageViewer), coreId);
-    gtMdiLauncher->registerClass(GT_METADATA(GtSessionViewer), coreId);
-    gtMdiLauncher->registerClass(GT_METADATA(GtStateViewer), coreId);
-    gtMdiLauncher->registerClass(GT_METADATA(GtCollectionEditor), coreId);
-    gtMdiLauncher->registerClass(GT_METADATA(GtExamplesMdiWidget), coreId);
-    gtMdiLauncher->registerClass(GT_METADATA(GtStartupPage), coreId);
-
-    gtMdiLauncher->registerDockWidget(GT_METADATA(GtOutputDock));
-    gtMdiLauncher->registerDockWidget(GT_METADATA(GtExplorerDock));
-    gtMdiLauncher->registerDockWidget(GT_METADATA(GtProcessDock));
-    gtMdiLauncher->registerDockWidget(GT_METADATA(GtPropertiesDock));
-    gtMdiLauncher->registerDockWidget(GT_METADATA(GtLabelsDock));
-    gtMdiLauncher->registerDockWidget(GT_METADATA(GtPostDock));
-}
-
 
 namespace
 {
@@ -299,8 +258,8 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
         delay);
 
     splash.process(
-        QObject::tr("registering widgets..."), []() { registerWidgets(); },
-        delay);
+        QObject::tr("registering widgets..."),
+        []() { GtMainWin::registerBuiltInWidgets(); }, delay);
 
 
     // show refused plugins (application last run crash)

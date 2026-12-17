@@ -22,7 +22,7 @@
 #include "gt_application.h"
 #include "gt_icons.h"
 #include "gt_project.h"
-#include "gt_mdilauncher.h"
+#include "gt_guilauncher.h"
 #include "gt_datamodel.h"
 #include "gt_styledmodel.h"
 #include "gt_treefiltermodel.h"
@@ -227,8 +227,7 @@ GtLabelsDock::findUsages(const QModelIndex& index)
 
     GtLabelContainer* container = new GtLabelContainer(m_project, label);
 
-    gtMdiLauncher->open(GtLabelUsageViewer::staticMetaObject.className(),
-                        container);
+    GtGuiLauncher::instance().open(GT_CLASSNAME(GtLabelUsageViewer), container);
 }
 
 void

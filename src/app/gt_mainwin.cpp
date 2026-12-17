@@ -13,7 +13,10 @@
 #include "ui_gt_mainwin.h"
 #include "gt_application.h"
 #include "gt_preferencesdialog.h"
-#include "gt_mdilauncher.h"
+#include "gt_abstractobjectfactory.h"
+#include "gt_guilauncher.h"
+#include "gt_guifactory.h"
+#include "gt_collectionregistry.h"
 #include "gt_dockwidget.h"
 #include "gt_projectwizard.h"
 #include "gt_projectprovider.h"
@@ -26,7 +29,6 @@
 #include "gt_aboutdialog.h"
 #include "gt_logging.h"
 #include "gt_projectui.h"
-#include "gt_collectioneditor.h"
 #include "gt_settings.h"
 #include "gt_checkforupdatesdialog.h"
 #include "gt_cornerwidget.h"
@@ -41,11 +43,25 @@
 #include "gt_algorithms.h"
 #include "gt_maintoolbar.h"
 #include "gt_iconbrowser.h"
+#include "gt_guitablayoutadapter.h"
+
+// gui items
 #include "gt_mementoviewer.h"
-#include "gt_stateviewer.h"
-#include "gt_examplesmdiwidget.h"
+#include "gt_templateviewer.h"
+#include "gt_labelusageviewer.h"
 #include "gt_sessionviewer.h"
+#include "gt_stateviewer.h"
+#include "gt_collectioneditor.h"
 #include "gt_startuppage.h"
+#include "gt_examplesmdiwidget.h"
+
+// dock widgets
+#include "gt_outputdock.h"
+#include "gt_explorerdock.h"
+#include "gt_processdock.h"
+#include "gt_propertiesdock.h"
+#include "gt_labelsdock.h"
+#include "gt_postdock.h"
 
 #include <QApplication>
 #include <QDir>
@@ -158,7 +174,8 @@ GtMainWin::GtMainWin(QWidget* parent) : QMainWindow(parent),
     updateCollectionEntries();
 
     // mdi launcher initialization
-    gtMdiLauncher->setMdiArea(ui->mdiArea);
+    GtGuiLauncher::instance().setAdapter(
+        std::make_unique<GtGuiTabLayoutAdapter>(*ui->mdiArea));
 
     ui->mdiArea->tabBar()->setExpanding(true);
     ui->mdiArea->tabBar()->setIconSize(QSize(16,16));
@@ -271,6 +288,33 @@ GtMainWin::GtMainWin(QWidget* parent) : QMainWindow(parent),
 GtMainWin::~GtMainWin()
 {
     delete ui;
+}
+
+void
+GtMainWin::registerBuiltInWidgets()
+{
+    const auto initOnce = []() {
+        const QString coreId = GtAbstractObjectFactory::coreModuleId();
+
+        auto& factory = GtGuiFactory::instance();
+        factory.registerGuiItem(GT_METADATA(GtMementoViewer), coreId);
+        factory.registerGuiItem(GT_METADATA(GtTemplateViewer), coreId);
+        factory.registerGuiItem(GT_METADATA(GtLabelUsageViewer), coreId);
+        factory.registerGuiItem(GT_METADATA(GtSessionViewer), coreId);
+        factory.registerGuiItem(GT_METADATA(GtStateViewer), coreId);
+        factory.registerGuiItem(GT_METADATA(GtCollectionEditor), coreId);
+        factory.registerGuiItem(GT_METADATA(GtExamplesMdiWidget), coreId);
+        factory.registerGuiItem(GT_METADATA(GtStartupPage), coreId);
+
+        factory.registerDockWidget(GT_METADATA(GtOutputDock), coreId);
+        factory.registerDockWidget(GT_METADATA(GtExplorerDock), coreId);
+        factory.registerDockWidget(GT_METADATA(GtProcessDock), coreId);
+        factory.registerDockWidget(GT_METADATA(GtPropertiesDock), coreId);
+        factory.registerDockWidget(GT_METADATA(GtLabelsDock), coreId);
+        factory.registerDockWidget(GT_METADATA(GtPostDock), coreId);
+        return 0;
+    }();
+    Q_UNUSED(initOnce);
 }
 
 void
@@ -403,8 +447,7 @@ GtMainWin::closeEvent(QCloseEvent* event)
         m_undoView->close();
     }
 
-    assert(GtMdiLauncher::instance());
-    GtMdiLauncher::instance()->close();
+    GtGuiLauncher::instance().closeAll();
 
     QMainWindow::closeEvent(event);
 }
@@ -440,29 +483,34 @@ GtMainWin::resizeEvent(QResizeEvent *event)
 void
 GtMainWin::setupDockWidgets()
 {
-    foreach (const QString& id, gtMdiLauncher->dockWidgetIds())
+    const auto& factory = GtGuiFactory::instance();
+    const auto dockWidgetIds = factory.knownDockWidgets();
+    for (const QString& id : dockWidgetIds)
     {
-        const QMetaObject& metaObj = gtMdiLauncher->dockWidget(id);
-
-        GtDockWidget* dock = qobject_cast<GtDockWidget*>(metaObj.newInstance());
-
-        if (dock)
+        auto dock = factory.makeDockWidget(id);
+        if (!dock)
         {
-            dock->setWindowTitle(dock->objectName());
-            dock->setFeatures(QDockWidget::DockWidgetClosable|QDockWidget::DockWidgetMovable|QDockWidget::DockWidgetFloatable);
-            addDockWidget(dock->getDockWidgetArea(), dock);
-
-            // add dockwidgets to map and initialize actions with null pointer
-            m_dockWidgets.insert(dock, nullptr);
+            gtError() << factory.lastError();
+            continue;
         }
+
+        dock->setWindowTitle(dock->objectName());
+        dock->setFeatures(QDockWidget::DockWidgetClosable |
+                          QDockWidget::DockWidgetMovable |
+                          QDockWidget::DockWidgetFloatable);
+        addDockWidget(dock->getDockWidgetArea(), dock.get());
+
+        // add dockwidgets to map and initialize actions with null pointer
+        m_dockWidgets.insert(dock.release(), nullptr);
     }
 }
 
 void
 GtMainWin::updateCollectionEntries()
 {
-    QStringList collectionIds = gtMdiLauncher->collectionIds();
+    const auto& registry = GtCollectionRegistry::instance();
 
+    QStringList collectionIds = registry.collectionIds();
     std::sort(std::begin(collectionIds), std::end(collectionIds));
 
     if (collectionIds.isEmpty())
@@ -475,8 +523,8 @@ GtMainWin::updateCollectionEntries()
 
     foreach (const QString& str, collectionIds)
     {
-        QAction* action = ui->menuTools->addAction(
-                              gtMdiLauncher->collectionIcon(str), str);
+        QAction* action =
+            ui->menuTools->addAction(registry.collectionIcon(str), str);
 
         connect(action, SIGNAL(triggered(bool)),
                 SLOT(onCollectionEntryClicked()));
@@ -843,14 +891,14 @@ GtMainWin::updatePerspectiveList()
 void
 GtMainWin::openMementoViewer()
 {
-    gtMdiLauncher->open(GT_CLASSNAME(GtMementoViewer));
+    GtGuiLauncher::instance().open(GT_CLASSNAME(GtMementoViewer));
 }
 
 
 void
 GtMainWin::openSessionViewer()
 {
-    if (!gtMdiLauncher->open(GT_CLASSNAME(GtSessionViewer)))
+    if (!GtGuiLauncher::instance().open(GT_CLASSNAME(GtSessionViewer)))
     {
         gtWarning() << tr("Could not open session viewer!");
     }
@@ -859,7 +907,7 @@ GtMainWin::openSessionViewer()
 void
 GtMainWin::openStateViewer()
 {
-    if (!gtMdiLauncher->open(GT_CLASSNAME(GtStateViewer)))
+    if (!GtGuiLauncher::instance().open(GT_CLASSNAME(GtStateViewer)))
     {
         gtWarning() << tr("Could not open state viewer!");
     }
@@ -868,7 +916,7 @@ GtMainWin::openStateViewer()
 void
 GtMainWin::openExamplesWidget()
 {
-    if (!gtMdiLauncher->open(GT_CLASSNAME(GtExamplesMdiWidget)))
+    if (!GtGuiLauncher::instance().open(GT_CLASSNAME(GtExamplesMdiWidget)))
     {
         gtWarning() << tr("Could not open examples viewer!");
     }
@@ -1071,16 +1119,7 @@ GtMainWin::onCurrentProjectChanged(GtProject* project)
 void
 GtMainWin::printCurrentMdiItem()
 {
-    if (ui->mdiArea->count() != 0)
-    {
-        gtMdiLauncher->print(ui->mdiArea->currentWidget());
-    }
-    else
-    {
-        QMessageBox::information(nullptr, tr("Print error"),
-                                 tr("No view open!"),
-                                 QMessageBox::Ok);
-    }
+    GtGuiLauncher::instance().printCurrentWindow();
 }
 
 void
@@ -1182,17 +1221,13 @@ GtMainWin::updateWindowTitle()
 void
 GtMainWin::onCollectionEntryClicked()
 {
-    QAction* action = qobject_cast<QAction*>(sender());
-
-    if (!action)
-    {
-        return;
-    }
+    const auto* action = qobject_cast<const QAction*>(sender());
+    if (!action) return;
 
     const QString colId = action->text();
 
-    GtMdiItem* item = gtMdiLauncher->open(GT_CLASSNAME(GtCollectionEditor),
-                                          colId);
+    GtMdiItem* item =
+        GtGuiLauncher::instance().open(GT_CLASSNAME(GtCollectionEditor), colId);
 
     GtCollectionEditor* coll = qobject_cast<GtCollectionEditor*>(item);
 
@@ -1201,7 +1236,7 @@ GtMainWin::onCollectionEntryClicked()
         return;
     }
 
-    coll->setCollection(gtMdiLauncher->collection(colId));
+    coll->setCollection(GtCollectionRegistry::instance().collection(colId));
 
     QWidget* subWin = item->widget();
 
@@ -1210,7 +1245,8 @@ GtMainWin::onCollectionEntryClicked()
         return;
     }
 
-    subWin->setWindowIcon(gtMdiLauncher->collectionIcon(colId));
+    subWin->setWindowIcon(
+        GtCollectionRegistry::instance().collectionIcon(colId));
 }
 
 void
@@ -1344,7 +1380,7 @@ GtMainWin::initAfterStartup()
     // open startup page
     if (gtApp->settings()->showStartupPage())
     {
-        gtMdiLauncher->open(GT_CLASSNAME(GtStartupPage));
+        GtGuiLauncher::instance().open(GT_CLASSNAME(GtStartupPage));
     }
 
     // search for updates
@@ -1356,8 +1392,7 @@ GtMainWin::initAfterStartup()
     emit guiInitialized();
 
     // initialize dock widgets
-    gt::for_each_key (m_dockWidgets, [this](GtDockWidget* e)
-    {
+    gt::for_each_key(m_dockWidgets, [this](GtDockWidget* e) {
         // add entries to menu
         QAction* dockAct =
             ui->menuDock_Widgets->addAction(e->windowTitle());
@@ -1473,7 +1508,6 @@ GtMainWin::onWidgetStructureClicked()
 void
 GtMainWin::onEditorWindowActive(int editorIndex)
 {
-    assert(gtMdiLauncher);
     assert(ui->mdiArea);
 
     auto currentWidget = ui->mdiArea->widget(editorIndex);
@@ -1487,9 +1521,10 @@ GtMainWin::onEditorWindowActive(int editorIndex)
     }
 
     m_mainWindowToolbar->setEditorActions(
-        gtMdiLauncher->toolbarActions(currentWidget));
+        GtGuiLauncher::instance().toolbarActions(currentWidget));
 
-    emit currentMdiItemPrintable(gtMdiLauncher->isPrintable(currentWidget));
+    emit currentMdiItemPrintable(
+        GtGuiLauncher::instance().isPrintable(currentWidget));
 }
 
 void

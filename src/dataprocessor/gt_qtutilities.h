@@ -12,6 +12,7 @@
 #define GT_QTUTILITIES_H
 
 #include "gt_typetraits.h"
+#include "gt_platform.h"
 
 #include <gt_datamodel_exports.h>
 
@@ -128,6 +129,87 @@ transfer_unique(std::unique_ptr<Base>&& basePtr,
 
     return {};
 }
+
+/**
+ * @brief Returns whether the meta object has a default invokable constructor
+ * using the QMetaObject.
+ *
+ * Example of a default invocable constructor:
+ *
+ *   class MyObject : public QObject {
+ *       Q_OBJECT // <- required
+ *   public
+ *       Q_INVOKABLE MyObject(); // <- default constructor must be Q_INVOKABLE
+ *       // ...
+ *   };
+ *
+ * @param metaObject Meta object to check
+ * @return Whether the meta object has a default invokable constructor
+ */
+GT_NO_DISCARD
+GT_DATAMODEL_EXPORT
+bool isDefaultConstructible(const QMetaObject& metaObject);
+
+/**
+ * @brief Returns true if all meta objects in the given list-type are default
+ * constructible using the QMetaObject
+ * @tparam List Any type with a begin() and end() function
+ * @param list List of meta objects
+ * @return Whether all meta objects are default constructible
+ */
+template <
+    typename List,
+    typename Iter = decltype(std::declval<const List&>().begin()),
+    typename = std::enable_if_t<std::is_same<
+        QMetaObject, typename std::iterator_traits<Iter>::value_type>::value>>
+GT_NO_DISCARD bool
+areDefaultConstructible(const List& list)
+{
+    return std::all_of(list.begin(), list.end(), gt::isDefaultConstructible);
+}
+
+/**
+ * @brief Returns true if the meta object is derived of the class type `T`.
+ * This includes if the meta object is of type `T`.
+ * @tparam T Target class type
+ * @param metaObject Meta object
+ * @return Whether the meta object is derived of `T`
+ */
+template <typename T>
+GT_NO_DISCARD bool
+isDerivedOf(const QMetaObject& metaObject)
+{
+    return metaObject.inherits(&T::staticMetaObject);
+}
+
+/**
+ * @brief Returns true if all meta objects in the given list-type are derived
+ * of the class type `T`. This includes if the meta object is of type `T`.
+ * @tparam T Target class type
+ * @tparam List Any type with a begin() and end() function
+ * @param list List of meta objects
+ * @return Whether all meta objects are derived of `T`
+ */
+template <
+    typename T, typename List,
+    typename Iter = decltype(std::declval<const List&>().begin()),
+    typename = std::enable_if_t<std::is_same<
+        QMetaObject, typename std::iterator_traits<Iter>::value_type>::value>>
+GT_NO_DISCARD bool
+areDerivedOf(const List& list)
+{
+    return std::all_of(list.begin(), list.end(), gt::isDerivedOf<T>);
+}
+
+/**
+ * @brief Returns the class hioerarchy of the corresponding class as a string
+ * list where the first entry is the querried class and the last entry is the
+ * top most base class (ascending order)
+ * @param metaObject Meta object to query
+ * @return Ascending class hierarchy
+ */
+GT_DATAMODEL_EXPORT
+QStringList classHierarchy(const QMetaObject& metaObject);
 
 /**
  * @brief Performs a qobject_cast for unique pointers

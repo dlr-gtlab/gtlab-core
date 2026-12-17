@@ -53,6 +53,12 @@ public:
      */
     ~GtMainWin() override;
 
+    /**
+     * @brief Registers GTlab's builtin dock widgets and gui items. Can be
+     * called multiple times, registration occurres only once regardless.
+     */
+    static void registerBuiltInWidgets();
+
 public slots:
     /**
      * @brief Opens a project from the given file path.
@@ -276,7 +282,7 @@ private slots:
     /**
      * @brief printCurrentMdiItem
      */
-    void printCurrentMdiItem();
+    static void printCurrentMdiItem();
 
     /**
      * @brief runBugReport

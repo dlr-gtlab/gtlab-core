@@ -9,7 +9,8 @@
  */
 
 #include "gt_openwithmenu.h"
-#include "gt_mdilauncher.h"
+#include "gt_guilauncher.h"
+#include "gt_guifactory.h"
 
 GtOpenWithMenu::GtOpenWithMenu(const QStringList& list,
                                GtObject* obj,
@@ -50,11 +51,11 @@ GtOpenWithMenu::onActionTrigger(QObject* obj)
         return;
     }
 
-    gtMdiLauncher->open(str, m_obj);
+    GtGuiLauncher::instance().open(str, m_obj);
 }
 
 QString
 GtOpenWithMenu::cleanMenuName(const QString& className)
 {
-    return gtMdiLauncher->mdiOpenWithName(className);
+    return GtGuiFactory::instance().openWithMenuName(className);
 }

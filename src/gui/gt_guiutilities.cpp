@@ -16,7 +16,7 @@
 #include "gt_exportmenu.h"
 #include "gt_importhandler.h"
 #include "gt_importmenu.h"
-#include "gt_mdilauncher.h"
+#include "gt_guilauncher.h"
 #include "gt_objectui.h"
 #include "gt_project.h"
 #include "gt_icons.h"
@@ -243,8 +243,10 @@ addOpenWithActions(QMenu& menu, GtObject& obj)
             before = openWithAction;
         }
 
-        auto lambda = [name = openWithList.first(), o = &obj](
-                          GtObject* target) { gtMdiLauncher->open(name, o); };
+        auto lambda = [name = openWithList.first(),
+                       o = &obj](GtObject* target) {
+            GtGuiLauncher::instance().open(name, o);
+        };
         auto openAction =
             gt::gui::makeAction(QObject::tr("Open"), lambda)
                 .setIcon(gt::gui::icon::open())

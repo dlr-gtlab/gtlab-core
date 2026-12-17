@@ -22,7 +22,7 @@
 #include "gt_application.h"
 #include "gt_postmodel.h"
 #include "gt_project.h"
-#include "gt_mdilauncher.h"
+#include "gt_guilauncher.h"
 #include "gt_templateviewer.h"
 #include "gt_deleteitemmessagebox.h"
 #include "gt_icons.h"
@@ -240,8 +240,8 @@ GtPostDock::openTemplateViewer(const QModelIndex& index)
 
     if (path)
     {
-        gtMdiLauncher->open(GtTemplateViewer::staticMetaObject.className(),
-                            path, path->path());
+        GtGuiLauncher::instance().open(GT_CLASSNAME(GtTemplateViewer),
+                                       path->path(), path);
     }
 }
 

@@ -64,6 +64,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
  - Added `GtPropertyStructContainer::entryAboutToBeRemoved(idx)` signal -  #1366
  - Fixe `GtPropertyStructContainer::clear()` not emitting signals notifying about removal of entries -  #1366
  - Made `metaObject()` and `unregisterClass()` in `GtAbstractObjectFactory` virtual - #552, #1647
+ - Deprecated `GtMdiLauncher` and its macro `gtMdiLauncher` - #1199
+   - use `GtGuiLauncher` for opending `GtMdiItem`s (now referred to as GUI Items)
+   - `GtGuiFactory` implements `GtMdiLauncer`s factory for GUI items and dock widgets
+   - `GtCollectionRegistry` implements `GtMdiLauncer`s factory for collections
+ - Added flags to `GtMdiItem` - #1199
+   - Allowing a GUI item to be reopened with a different data object if the custom ID matches
+   - Binding the lifetime of a GUI item to the data object. If the data object is deleted the GUI item is deleted as well
+ - `GtGuiModuleLoader` is now stricter and skips modules with invalid data in `GtMdiInterface`, disallowing registering modules partially - #1649
 
 ## [2.1.0-alpha.2] - 2026-11-09
 
