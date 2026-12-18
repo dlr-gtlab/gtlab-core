@@ -286,6 +286,7 @@ GtSplashProcess::start()
     {
         gtWarning() << QObject::tr(
             "Splash screen process did not report ready");
+        closeDown();
     }
     else
     {
