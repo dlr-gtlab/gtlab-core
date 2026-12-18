@@ -42,6 +42,7 @@ GtStartupPage::GtStartupPage()
     widget()->setFocusPolicy(Qt::StrongFocus);
 
     QVBoxLayout* frameLay = new QVBoxLayout;
+    frameLay->setContentsMargins(24, 24, 24, 24);
 
     m_logoLabel = new QLabel;
 

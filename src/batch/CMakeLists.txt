@@ -35,6 +35,9 @@ set(sources
 
 if (WIN32)
     set(sources ${sources} batch.rc)
+    set_source_files_properties(batch.rc PROPERTIES
+        OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icon.ico"
+    )
 endif(WIN32)
 
 
