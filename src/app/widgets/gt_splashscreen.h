@@ -34,12 +34,30 @@ public:
      */
     void showMessage(const QString& msg);
 
+    /**
+     * @brief Returns whether the animation has completed at least one full
+     * playback loop.
+     */
+    bool isFirstLoopFinished() const;
+
+signals:
+    /**
+     * @brief Emitted once the animation has completed its first full loop.
+     */
+    void firstLoopFinished();
+
 private:
     /// Animated graphics
     QMovie* m_movie{};
 
     /// Label to display the animated image
     SplashLabel* m_processLabel{};
+
+    /// Whether the animation has completed at least one full loop
+    bool m_firstLoopFinished{false};
+
+    /// Last observed frame index to detect loop wrap-around
+    int m_lastFrame{-1};
 };
 
 #endif // GTSPLASHSCREEN_H

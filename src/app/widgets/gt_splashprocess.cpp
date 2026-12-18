@@ -37,7 +37,7 @@ constexpr int startupTimeoutMs = 1500;
 constexpr int readyTimeoutMs = 2000;
 constexpr int mainWinTimeoutMs = 5000;
 constexpr int writeTimeoutMs = 1000;
-constexpr int finishTimeoutMs = 1500;
+constexpr int finishTimeoutMs = 15000;
 // Minimum time a status message stays visible
 constexpr int minMessageMs = 300;
 
@@ -88,6 +88,14 @@ GtSplashProcess::execProcess(int argc, char* argv[])
     GtSplashScreen splash(true);
     splash.show();
 
+    bool closeRequested = false;
+    QObject::connect(&splash, &GtSplashScreen::firstLoopFinished, &app, [&]() {
+        if (closeRequested)
+        {
+            app.quit();
+        }
+    });
+
     QLocalSocket socket;
     QObject::connect(&socket, &QLocalSocket::disconnected, &app,
                      [&app]() { app.quit(); });
@@ -125,7 +133,14 @@ GtSplashProcess::execProcess(int argc, char* argv[])
             // stop server
             if (type == QStringLiteral("close"))
             {
-                app.quit();
+                if (splash.isFirstLoopFinished())
+                {
+                    app.quit();
+                }
+                else
+                {
+                    closeRequested = true;
+                }
                 return;
             }
             // parse message
