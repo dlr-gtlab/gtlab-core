@@ -61,7 +61,7 @@ public:
     }
 };
 
-GtSplashScreen::GtSplashScreen(bool showMessage) :
+GtSplashScreen::GtSplashScreen(bool showMessage, const QString& moviePath) :
     QWidget(nullptr,
             Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint)
 {
@@ -69,7 +69,7 @@ GtSplashScreen::GtSplashScreen(bool showMessage) :
     setWindowIcon(QIcon(":/icons/gtdIcon.png"));
 
     m_processLabel = new SplashLabel(this);
-    m_movie = new QMovie(":pixmaps/splash_anim.gif", QByteArray(), m_processLabel);
+    m_movie = new QMovie(moviePath, QByteArray(), m_processLabel);
 
     auto markFirstLoopFinished = [this]() {
         if (m_firstLoopFinished) return;

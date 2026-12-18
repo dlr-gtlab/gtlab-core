@@ -23,10 +23,13 @@ class GtSplashScreen : public QWidget
 
 public:
     /**
-     * @brief Constrcutor
+     * @brief Constructor
      * @param showMessage Indicator to activate/deactivate the status message
+     * @param moviePath Resource or file path to the animated graphic
      */
-    GtSplashScreen(bool showMessage = false);
+    explicit GtSplashScreen(
+        bool showMessage = false,
+        const QString& moviePath = QStringLiteral(":/pixmaps/splash_anim.gif"));
 
     /**
      * @brief Shows given message in the header of the splash screen.
