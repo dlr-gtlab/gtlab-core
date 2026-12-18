@@ -246,7 +246,7 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
 
     // user dialog to specify unset environment settings
     splash.showMessage(QObject::tr("Loading Environment..."));
-    if (!modInitEnvSetup.isEmpty())
+//    if (!modInitEnvSetup.isEmpty())
     {
         splash.syncMessages();
         GtEnvironmentDialog envDialog(modInitEnvSetup,
