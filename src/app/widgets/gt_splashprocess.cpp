@@ -346,6 +346,7 @@ GtSplashProcess::waitFor(GtMainWin* win)
     if (win->windowHandle())
     {
         waitForWindowExposed(win->windowHandle(), mainWinTimeoutMs);
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
     }
 
     closeDown();
@@ -373,8 +374,19 @@ GtSplashProcess::closeDown()
 
     sendObject(QJsonObject{{QStringLiteral("type"), QStringLiteral("close")}});
 
-    if (m_process.state() != QProcess::NotRunning &&
-        !m_process.waitForFinished(finishTimeoutMs))
+    QElapsedTimer timer;
+    timer.start();
+    while (m_process.state() != QProcess::NotRunning &&
+           timer.elapsed() < finishTimeoutMs)
+    {
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 20);
+        if (m_process.waitForFinished(20))
+        {
+            break;
+        }
+    }
+
+    if (m_process.state() != QProcess::NotRunning)
     {
         m_process.kill();
         m_process.waitForFinished(finishTimeoutMs);

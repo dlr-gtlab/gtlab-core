@@ -105,7 +105,7 @@ GtSplashScreen::GtSplashScreen(bool showMessage,
         if (m_firstLoopFinished) return;
         m_firstLoopFinished = true;
 
-        if (m_loopMovie && m_loopMovie->isValid())
+        if (!m_dismissible && m_loopMovie && m_loopMovie->isValid())
         {
             m_movie->stop();
             m_processLabel->setMovie(m_loopMovie);
@@ -158,6 +158,7 @@ GtSplashScreen::isFirstLoopFinished() const
 void
 GtSplashScreen::setDismissible(bool dismissible)
 {
+    m_dismissible = dismissible;
     m_processLabel->m_dismissHint =
         dismissible ? tr("Click or press Esc to close") : QString{};
     m_processLabel->update();

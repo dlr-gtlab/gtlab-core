@@ -83,6 +83,9 @@ private:
     /// Whether the animation has completed at least one full loop
     bool m_firstLoopFinished{false};
 
+    /// Whether the splash screen is waiting to close after the first loop
+    bool m_dismissible{false};
+
     /// Last observed frame index to detect loop wrap-around
     int m_lastFrame{-1};
 };
