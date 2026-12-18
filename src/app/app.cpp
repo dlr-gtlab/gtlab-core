@@ -52,7 +52,7 @@
 #include "gt_propertiesdock.h"
 #include "gt_labelsdock.h"
 #include "gt_postdock.h"
-#include "gt_splashscreen.h"
+#include "gt_splashprocess.h"
 
 #ifdef GT_MODELTEST
 #include <QAbstractItemModelTester>
@@ -94,8 +94,6 @@ struct RestartRequest
 int
 runApplication(int argc, char* argv[], RestartRequest& restartRequest)
 {
-    constexpr int delay = 100;
-
     // Fix issues of too large UI elements for windows scaling factor 150%
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
@@ -114,6 +112,12 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
   #endif
     QQuickStyle::setStyle("Basic");
 #endif
+
+    // Internal mode for the splash screen process
+    if (GtSplashProcess::isSplashProcess(argc, argv))
+    {
+        return GtSplashProcess::execProcess(argc, argv);
+    }
 
     QApplication a(argc, argv);
 
@@ -195,8 +199,9 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
         projectOpenService.enqueueProjectOpen(projectFilePath);
     }
 
-    GtSplashScreen splash(true, true);
-    splash.show();
+    // init app
+    GtSplashProcess splash;
+    splash.start();
 
     GtApplication app(qApp);
 
@@ -215,8 +220,7 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
         }
     };
 
-    splash.process(QObject::tr("initializing..."),
-                   [&app, &loggingOptions]() { app.init(loggingOptions); });
+    app.init(loggingOptions);
 
     if (app.restartRequested())
     {
@@ -228,23 +232,23 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
     QMap<QString, QString> modEnv = GtModuleLoader::moduleEnvironmentVars();
     QStringList modInitEnvSetup;
 
-    splash.process([&modEnv, &modInitEnvSetup]() {
-        for (auto iter = modEnv.constBegin(); iter != modEnv.constEnd(); ++iter)
+    for (auto iter = modEnv.constBegin(); iter != modEnv.constEnd(); ++iter)
+    {
+        const auto& e = iter.key();
+        if (!gtEnvironment->environmentVariableExists(e))
         {
-            const auto& e = iter.key();
-            if (!gtEnvironment->environmentVariableExists(e))
-            {
-                gtEnvironment->addEnvironmentVariable(e);
-                QDir envDir(modEnv.value(e));
-                gtEnvironment->setValue(e, envDir.absolutePath());
-                modInitEnvSetup << e;
-            }
+            gtEnvironment->addEnvironmentVariable(e);
+            QDir envDir(modEnv.value(e));
+            gtEnvironment->setValue(e, envDir.absolutePath());
+            modInitEnvSetup << e;
         }
-    });
+    }
 
     // user dialog to specify unset environment settings
+    splash.showMessage(QObject::tr("Loading Environment..."));
     if (!modInitEnvSetup.isEmpty())
     {
+        splash.syncMessages();
         GtEnvironmentDialog envDialog(modInitEnvSetup,
                                       "Module Environment Settings",
                                       "Some modules require an initial "
@@ -254,7 +258,7 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
     }
 
     // save to system environment (temporary)
-    splash.process([&app]() { app.saveSystemEnvironment(); });
+    app.saveSystemEnvironment();
 
 #ifdef GT_LICENCE
     if (!app.checkLicence())
@@ -268,78 +272,45 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
     gtDebug() << tr("License verified!");
 #endif
 
-    // application initialization
-    //    gtGuiApp;
-
-    //    if (parser.isSet("lang"))
-    //    {
-    //        gtGuiApp->setLanguage(parser.value("lang"));
-    //    }
-    //    else
-    //    {
-    //        gtGuiApp->initLanguage();
-    //    }
     // language initialization
-    splash.process([&app]() { app.initLanguage(); });
+    app.initLanguage();
 
-    splash.process([&app]() {
-        // short cuts initialization
-        app.initShortCuts();
-    });
-
+    // short cuts initialization
+    app.initShortCuts();
 
     // datamodel initialization
-    splash.process(
-        QObject::tr("loading datamodel..."),
-        [&app]() {
-            app.initDatamodel();
-            // mdi launcher initialization
-            app.initMdiLauncher();
-        },
-        delay);
+    splash.showMessage(QObject::tr("Loading datamodel..."));
+    app.initDatamodel();
+    // mdi launcher initialization
+    app.initMdiLauncher();
 
-    splash.process(
-        QObject::tr("registering widgets..."), []() { registerWidgets(); },
-        delay);
-
+    splash.showMessage(QObject::tr("Loading GUI assets..."));
+    registerWidgets();
 
     // show refused plugins (application last run crash)
+    splash.showMessage(QObject::tr("Loading modules..."));
     if (!gtApp->crashedModules().isEmpty())
     {
+        splash.syncMessages();
         GtRefusedPluginsDialog refDia;
         refDia.exec();
         refDia.sync();
     }
 
     // load GTlab modules
-
-    splash.process(
-        QObject::tr("loading modules..."), [&app]() { app.loadModules(); },
-        delay);
-
+    app.loadModules();
 
     // calculator initialization
-    splash.process(
-        QObject::tr("loading calculators..."),
-        [&app]() { app.initCalculators(); }, delay);
-
+    splash.showMessage(QObject::tr("Initializing workflow engine..."));
+    app.initCalculators();
 
     // session initialization
-    splash.process(
-        QObject::tr("loading session..."), [&app]() { app.initSession(); },
-        delay);
-
+    splash.showMessage(QObject::tr("Loading session..."));
+    app.initSession();
 
     // perspective initialization
-    splash.process(
-        QObject::tr("loading perspectives..."),
-        [&app]() { app.initPerspective(); }, delay);
-
-    //    gtApp->setLanguage("de");
-
-    //    qDebug() << "system language: " << QLocale::system();
-
-    //    gtApp->setToSystemLanguage();
+    splash.showMessage(QObject::tr("Loading perspectives..."));
+    app.initPerspective();
 
 #ifdef GT_MODELTEST
     qDebug() << "Model test enabled!";
@@ -348,7 +319,9 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
         qApp);
 #endif
 
+    splash.showMessage(QObject::tr("Initializing GUI..."));
     GtMainWin w;
+    splash.waitFor(&w);
 
     projectOpenService.setProjectOpenHandler(
         [&w](const QString& path) { w.openProjectFromPath(path); });
@@ -360,14 +333,10 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
                                             });
                      });
 
-    splash.processEvents();
-
     QObject::connect(&w, SIGNAL(guiInitialized()), &app,
                      SLOT(onGuiInitializationFinished()));
 
     w.show();
-
-    splash.finish(&w);
 
     const int exitCode = a.exec();
     prepareRestart();

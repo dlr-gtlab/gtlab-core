@@ -46,6 +46,7 @@ set(headers
     tools/gt_accessgroupmodel.h
     dialogs/gt_accessdatadialog.h
     widgets/gt_splashscreen.h
+    widgets/gt_splashprocess.h
     widgets/gt_startuppage.h
     dialogs/gt_checkforupdatesdialog.h
     widgets/gt_cornerwidget.h
@@ -135,6 +136,7 @@ set(sources
     dialogs/gt_accessdatadialog.cpp
     dialogs/gt_taskgrouprenamedialog.cpp
     widgets/gt_splashscreen.cpp
+    widgets/gt_splashprocess.cpp
     widgets/gt_startuppage.cpp
     dialogs/gt_checkforupdatesdialog.cpp
     widgets/gt_cornerwidget.cpp
