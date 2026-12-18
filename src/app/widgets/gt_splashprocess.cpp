@@ -33,11 +33,11 @@ QStringView serverBaseName{u"gtlab-splash-server"};
 constexpr const char* splashOption = "--splash";
 
 constexpr int connectTimeoutMs = 3000;
-constexpr int startupTimeoutMs = 15000;
+constexpr int startupTimeoutMs = 1500;
 constexpr int readyTimeoutMs = 2000;
 constexpr int writeTimeoutMs = 1000;
 constexpr int finishTimeoutMs = 1500;
-// Minimum time a status message stays visible before the next one
+// Minimum time a status message stays visible
 constexpr int minMessageMs = 300;
 
 bool
@@ -77,7 +77,7 @@ GtSplashProcess::execProcess(int argc, char* argv[])
     QString serverName = getServerName(argc, argv);
     if (serverName.isEmpty()) return -1;
 
-    // The internal splash option is not known to Qt, so do not pass it on
+    // purge arguments
     QByteArray program = QByteArray(argv[0]);
     char* childArgv[] = {program.data(), nullptr};
     int childArgc = 1;
@@ -211,8 +211,8 @@ GtSplashProcess::start()
     const QStringList args{QString::fromLatin1(splashOption), serverName};
     m_process.start(QCoreApplication::applicationFilePath(), args);
 
-    if (!m_process.waitForStarted(connectTimeoutMs) ||
-        !m_server.waitForNewConnection(startupTimeoutMs))
+    if (!m_process.waitForStarted(startupTimeoutMs) ||
+        !m_server.waitForNewConnection(connectTimeoutMs))
     {
         gtWarning() << QObject::tr("Could not start the splash screen process");
         closeDown();
