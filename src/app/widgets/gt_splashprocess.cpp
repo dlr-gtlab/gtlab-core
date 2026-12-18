@@ -35,13 +35,14 @@ constexpr const char* splashOption = "--splash";
 constexpr int connectTimeoutMs = 3000;
 constexpr int startupTimeoutMs = 1500;
 constexpr int readyTimeoutMs = 2000;
+constexpr int mainWinTimeoutMs = 5000;
 constexpr int writeTimeoutMs = 1000;
 constexpr int finishTimeoutMs = 1500;
 // Minimum time a status message stays visible
 constexpr int minMessageMs = 300;
 
 bool
-waitForWindowExposed(QWindow* window, int timeout = 1000)
+waitForWindowExposed(QWindow* window, int timeout)
 {
     QElapsedTimer timer;
     timer.start();
@@ -271,7 +272,7 @@ GtSplashProcess::waitFor(GtMainWin* win)
 {
     if (win && win->windowHandle())
     {
-        waitForWindowExposed(win->windowHandle());
+        waitForWindowExposed(win->windowHandle(), mainWinTimeoutMs);
     }
 
     closeDown();

@@ -321,7 +321,6 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
 
     splash.showMessage(QObject::tr("Initializing GUI..."));
     GtMainWin w;
-    splash.waitFor(&w);
 
     projectOpenService.setProjectOpenHandler(
         [&w](const QString& path) { w.openProjectFromPath(path); });
@@ -337,6 +336,7 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
                      SLOT(onGuiInitializationFinished()));
 
     w.show();
+    splash.waitFor(&w);
 
     const int exitCode = a.exec();
     prepareRestart();
