@@ -89,7 +89,8 @@ GtSplashProcess::execProcess(int argc, char* argv[])
 
     QApplication app(childArgc, childArgv);
 
-    GtSplashScreen splash(true);
+    GtSplashScreen splash(true, QStringLiteral(":/pixmaps/splash_anim.gif"),
+                          QStringLiteral(":/pixmaps/splash_anim_loop.gif"));
     splash.show();
 
     bool closeRequested = false;

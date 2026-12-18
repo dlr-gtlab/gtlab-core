@@ -28,10 +28,13 @@ public:
      * @brief Constructor
      * @param showMessage Indicator to activate/deactivate the status message
      * @param moviePath Resource or file path to the animated graphic
+     * @param loopMoviePath Optional looping animation played after the main
+     * animation finishes its first loop
      */
     explicit GtSplashScreen(
         bool showMessage = false,
-        const QString& moviePath = QStringLiteral(":/pixmaps/splash_anim.gif"));
+        const QString& moviePath = QStringLiteral(":/pixmaps/splash_anim.gif"),
+        const QString& loopMoviePath = {});
 
     /**
      * @brief Shows given message in the header of the splash screen.
@@ -70,6 +73,9 @@ protected:
 private:
     /// Animated graphics
     QMovie* m_movie{};
+
+    /// Optional looping animation shown after m_movie finishes its first loop
+    QMovie* m_loopMovie{};
 
     /// Label to display the animated image
     SplashLabel* m_processLabel{};

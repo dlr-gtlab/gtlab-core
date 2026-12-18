@@ -83,7 +83,9 @@ public:
     }
 };
 
-GtSplashScreen::GtSplashScreen(bool showMessage, const QString& moviePath) :
+GtSplashScreen::GtSplashScreen(bool showMessage,
+                               const QString& moviePath,
+                               const QString& loopMoviePath) :
     QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint)
 {
     setWindowTitle(QStringLiteral("GTlab"));
@@ -93,9 +95,23 @@ GtSplashScreen::GtSplashScreen(bool showMessage, const QString& moviePath) :
     m_processLabel = new SplashLabel(this);
     m_movie = new QMovie(moviePath, QByteArray(), m_processLabel);
 
+    if (!loopMoviePath.isEmpty())
+    {
+        m_loopMovie = new QMovie(loopMoviePath, QByteArray(), m_processLabel);
+        m_loopMovie->jumpToFrame(0);
+    }
+
     auto markFirstLoopFinished = [this]() {
         if (m_firstLoopFinished) return;
         m_firstLoopFinished = true;
+
+        if (m_loopMovie && m_loopMovie->isValid())
+        {
+            m_movie->stop();
+            m_processLabel->setMovie(m_loopMovie);
+            m_loopMovie->start();
+        }
+
         emit firstLoopFinished();
     };
 
