@@ -186,6 +186,9 @@ set(sources
 
 if (WIN32)
     set(sources ${sources} app.rc)
+    set_source_files_properties(app.rc PROPERTIES
+        OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icon.ico"
+    )
     set(TYPE WIN32)
 endif(WIN32)
 
