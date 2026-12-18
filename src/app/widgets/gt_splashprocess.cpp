@@ -26,7 +26,7 @@
 #include <QWindow>
 
 #ifdef Q_OS_WIN
-#include <qt_windows.h>
+  #include <qt_windows.h>
 #endif
 
 namespace
@@ -193,9 +193,10 @@ GtSplashProcess::execProcess(int argc, char* argv[])
 
     socket.write(
         QJsonDocument(
-            QJsonObject{{QStringLiteral("type"), QStringLiteral("ready")},
-                        {QStringLiteral("winId"),
-                         static_cast<qint64>(splash.winId())}})
+            QJsonObject{
+                {QStringLiteral("type"), QStringLiteral("ready")},
+                {QStringLiteral("winId"),
+                 QString::number(static_cast<quintptr>(splash.winId()))}})
             .toJson(QJsonDocument::Compact) +
         '\n');
     socket.flush();
@@ -287,8 +288,12 @@ GtSplashProcess::start()
     {
         const QJsonObject readyObject =
             QJsonDocument::fromJson(buffer.left(readyEnd)).object();
-        m_splashWinId = static_cast<quintptr>(
-            readyObject.value(QStringLiteral("winId")).toInteger(0));
+        bool ok = false;
+        const quintptr winId =
+            static_cast<quintptr>(readyObject.value(QStringLiteral("winId"))
+                                      .toString()
+                                      .toULongLong(&ok));
+        m_splashWinId = ok ? winId : 0;
     }
 }
 

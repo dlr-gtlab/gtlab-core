@@ -83,8 +83,7 @@ public:
     }
 };
 
-GtSplashScreen::GtSplashScreen(bool showMessage,
-                               const QString& moviePath,
+GtSplashScreen::GtSplashScreen(bool showMessage, const QString& moviePath,
                                const QString& loopMoviePath) :
     QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint)
 {
