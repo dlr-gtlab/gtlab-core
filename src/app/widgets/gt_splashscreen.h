@@ -10,6 +10,8 @@
 #include <QWidget>
 
 class QMovie;
+class QKeyEvent;
+class QMouseEvent;
 class SplashLabel;
 
 /**
@@ -48,6 +50,16 @@ signals:
      * @brief Emitted once the animation has completed its first full loop.
      */
     void firstLoopFinished();
+
+    /**
+     * @brief Emitted when the user requests dismissing the splash screen
+     * (e.g. by clicking on it or pressing Escape).
+     */
+    void dismissRequested();
+
+protected:
+    void mousePressEvent(QMouseEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
     /// Animated graphics

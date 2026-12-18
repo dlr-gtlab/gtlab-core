@@ -6,7 +6,9 @@
 
 #include <QMovie>
 #include <QIcon>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QVBoxLayout>
 #include <QPainter>
 #include <QCoreApplication>
@@ -115,4 +117,23 @@ bool
 GtSplashScreen::isFirstLoopFinished() const
 {
     return m_firstLoopFinished;
+}
+
+void
+GtSplashScreen::mousePressEvent(QMouseEvent* event)
+{
+    emit dismissRequested();
+    QWidget::mousePressEvent(event);
+}
+
+void
+GtSplashScreen::keyPressEvent(QKeyEvent* event)
+{
+    if (event->key() == Qt::Key_Escape)
+    {
+        emit dismissRequested();
+        return;
+    }
+
+    QWidget::keyPressEvent(event);
 }

@@ -95,6 +95,12 @@ GtSplashProcess::execProcess(int argc, char* argv[])
             app.quit();
         }
     });
+    QObject::connect(&splash, &GtSplashScreen::dismissRequested, &app, [&]() {
+        if (closeRequested)
+        {
+            app.quit();
+        }
+    });
 
     QLocalSocket socket;
     QObject::connect(&socket, &QLocalSocket::disconnected, &app,
