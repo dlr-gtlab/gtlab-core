@@ -11,7 +11,6 @@
 #include <QMouseEvent>
 #include <QVBoxLayout>
 #include <QPainter>
-#include <QCoreApplication>
 
 #include "gt_splashscreen.h"
 
@@ -145,7 +144,6 @@ GtSplashScreen::showMessage(const QString& msg)
 {
     m_processLabel->m_txt = msg;
     m_processLabel->update();
-    QCoreApplication::processEvents();
 }
 
 bool

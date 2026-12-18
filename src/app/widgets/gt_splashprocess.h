@@ -90,7 +90,7 @@ private:
 
     static QString getServerName(int argc, char* argv[]);
 
-    void closeDown();
+    void closeDown(bool waitForAnimation = false);
     void sendObject(const QJsonObject& object);
 };
 

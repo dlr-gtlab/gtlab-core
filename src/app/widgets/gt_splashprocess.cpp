@@ -21,6 +21,7 @@
 #include <QQueue>
 #include <QRandomGenerator>
 #include <QStringView>
+#include <QThread>
 #include <QTimer>
 #include <QWidget>
 #include <QWindow>
@@ -42,6 +43,7 @@ constexpr int readyTimeoutMs = 2000;
 constexpr int mainWinTimeoutMs = 5000;
 constexpr int writeTimeoutMs = 1000;
 constexpr int finishTimeoutMs = 15000;
+constexpr int abortTimeoutMs = 500;
 // Minimum time a status message stays visible
 constexpr int minMessageMs = 300;
 
@@ -57,6 +59,7 @@ waitForWindowExposed(QWindow* window, int timeout)
 
         QCoreApplication::processEvents(QEventLoop::AllEvents, remaining);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QThread::msleep(10);
     }
     return window->isExposed();
 }
@@ -315,7 +318,7 @@ GtSplashProcess::waitFor(GtMainWin* win)
 {
     if (!win)
     {
-        closeDown();
+        closeDown(false);
         return;
     }
 
@@ -354,7 +357,7 @@ GtSplashProcess::waitFor(GtMainWin* win)
         QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
     }
 
-    closeDown();
+    closeDown(true);
 
     if (showBehindSplash)
     {
@@ -365,10 +368,23 @@ GtSplashProcess::waitFor(GtMainWin* win)
 }
 
 void
-GtSplashProcess::closeDown()
+GtSplashProcess::closeDown(bool waitForAnimation)
 {
     if (m_closed) return;
     m_closed = true;
+
+    const bool hasConnection =
+        m_socket && m_socket->state() == QLocalSocket::ConnectedState;
+
+    if (!waitForAnimation || !hasConnection)
+    {
+        if (m_process.state() != QProcess::NotRunning)
+        {
+            m_process.kill();
+            m_process.waitForFinished(abortTimeoutMs);
+        }
+        return;
+    }
 
 #ifdef Q_OS_WIN
     if (m_process.processId() > 0)
@@ -394,7 +410,7 @@ GtSplashProcess::closeDown()
     if (m_process.state() != QProcess::NotRunning)
     {
         m_process.kill();
-        m_process.waitForFinished(finishTimeoutMs);
+        m_process.waitForFinished(abortTimeoutMs);
     }
 }
 
