@@ -190,10 +190,13 @@ GtSplashProcess::execProcess(int argc, char* argv[])
         waitForWindowExposed(window, readyTimeoutMs);
     }
 
-    socket.write(QJsonDocument(QJsonObject{{QStringLiteral("type"),
-                                            QStringLiteral("ready")}})
-                     .toJson(QJsonDocument::Compact) +
-                 '\n');
+    socket.write(
+        QJsonDocument(
+            QJsonObject{{QStringLiteral("type"), QStringLiteral("ready")},
+                        {QStringLiteral("winId"),
+                         static_cast<qint64>(splash.winId())}})
+            .toJson(QJsonDocument::Compact) +
+        '\n');
     socket.flush();
 
     return app.exec();
@@ -273,10 +276,18 @@ GtSplashProcess::start()
         buffer.append(m_socket->readAll());
     }
 
-    if (!buffer.contains('\n'))
+    const int readyEnd = buffer.indexOf('\n');
+    if (readyEnd < 0)
     {
         gtWarning() << QObject::tr(
             "Splash screen process did not report ready");
+    }
+    else
+    {
+        const QJsonObject readyObject =
+            QJsonDocument::fromJson(buffer.left(readyEnd)).object();
+        m_splashWinId = static_cast<quintptr>(
+            readyObject.value(QStringLiteral("winId")).toInteger(0));
     }
 }
 
@@ -296,12 +307,54 @@ GtSplashProcess::syncMessages()
 void
 GtSplashProcess::waitFor(GtMainWin* win)
 {
-    if (win && win->windowHandle())
+    if (!win)
+    {
+        closeDown();
+        return;
+    }
+
+    const bool showBehindSplash =
+        !win->isVisible() && m_process.state() != QProcess::NotRunning;
+
+    if (showBehindSplash)
+    {
+        win->setAttribute(Qt::WA_ShowWithoutActivating);
+#ifdef Q_OS_WIN
+        if (m_splashWinId != 0)
+        {
+            win->setWindowOpacity(0.0);
+            win->show();
+            SetWindowPos(reinterpret_cast<HWND>(win->winId()),
+                         reinterpret_cast<HWND>(m_splashWinId), 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            win->setWindowOpacity(1.0);
+        }
+        else
+        {
+            win->show();
+        }
+#else
+        win->show();
+#endif
+    }
+    else if (!win->isVisible())
+    {
+        win->show();
+    }
+
+    if (win->windowHandle())
     {
         waitForWindowExposed(win->windowHandle(), mainWinTimeoutMs);
     }
 
     closeDown();
+
+    if (showBehindSplash)
+    {
+        win->setAttribute(Qt::WA_ShowWithoutActivating, false);
+        win->raise();
+        win->activateWindow();
+    }
 }
 
 void

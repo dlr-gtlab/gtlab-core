@@ -84,8 +84,7 @@ public:
 };
 
 GtSplashScreen::GtSplashScreen(bool showMessage, const QString& moviePath) :
-    QWidget(nullptr,
-            Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint)
+    QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint)
 {
     setWindowTitle(QStringLiteral("GTlab"));
     setWindowIcon(QIcon(":/icons/gtdIcon.png"));

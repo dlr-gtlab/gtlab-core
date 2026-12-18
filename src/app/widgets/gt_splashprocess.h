@@ -85,6 +85,9 @@ private:
     /// Whether the splash process was already told to close
     bool m_closed{false};
 
+    /// Native window handle of the splash screen (reported on ready)
+    quintptr m_splashWinId{0};
+
     static QString getServerName(int argc, char* argv[]);
 
     void closeDown();
