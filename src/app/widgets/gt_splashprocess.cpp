@@ -25,6 +25,10 @@
 #include <QWidget>
 #include <QWindow>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 namespace
 {
 
@@ -146,6 +150,7 @@ GtSplashProcess::execProcess(int argc, char* argv[])
                 else
                 {
                     closeRequested = true;
+                    splash.setDismissible(true);
                 }
                 return;
             }
@@ -304,6 +309,13 @@ GtSplashProcess::closeDown()
 {
     if (m_closed) return;
     m_closed = true;
+
+#ifdef Q_OS_WIN
+    if (m_process.processId() > 0)
+    {
+        AllowSetForegroundWindow(static_cast<DWORD>(m_process.processId()));
+    }
+#endif
 
     sendObject(QJsonObject{{QStringLiteral("type"), QStringLiteral("close")}});
 

@@ -31,6 +31,7 @@ class SplashLabel : public QLabel
 {
 public:
     QString m_txt;
+    QString m_dismissHint;
     bool m_showMessage = {false};
 
     explicit SplashLabel(QWidget* obj) :
@@ -41,11 +42,21 @@ public:
     {
         QLabel::paintEvent(e);
 
-        if (m_showMessage && !m_txt.isEmpty())
+        const bool drawMessage = m_showMessage && !m_txt.isEmpty();
+        const bool drawHint = !m_dismissHint.isEmpty();
+        if (!drawMessage && !drawHint)
         {
-            QPainter painter(this);
-            painter.setRenderHint(QPainter::TextAntialiasing, true);
+            return;
+        }
 
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::TextAntialiasing, true);
+
+        const QRect textRect(textIndent, 1, width() - (2 * textIndent),
+                             textHeight);
+
+        if (drawMessage)
+        {
             QLinearGradient gradient(0, 0, width(), 0);
             gradient.setColorAt(0.0, QColor(255, 255, 255, 180));
             gradient.setColorAt(1.0, Qt::transparent);
@@ -56,9 +67,18 @@ public:
             f.setBold(true);
             f.setPixelSize(12);
             painter.setFont(f);
-            painter.drawText(
-                QRect(textIndent, 1, width() - (2 * textIndent), textHeight),
-                Qt::AlignVCenter | Qt::AlignLeft, m_txt);
+            painter.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, m_txt);
+        }
+
+        if (drawHint)
+        {
+            painter.setPen(QColor(255, 255, 255, 210));
+            QFont f = this->font();
+            f.setBold(false);
+            f.setPixelSize(10);
+            painter.setFont(f);
+            painter.drawText(textRect, Qt::AlignVCenter | Qt::AlignRight,
+                             m_dismissHint);
         }
     }
 };
@@ -69,6 +89,7 @@ GtSplashScreen::GtSplashScreen(bool showMessage, const QString& moviePath) :
 {
     setWindowTitle(QStringLiteral("GTlab"));
     setWindowIcon(QIcon(":/icons/gtdIcon.png"));
+    setFocusPolicy(Qt::StrongFocus);
 
     m_processLabel = new SplashLabel(this);
     m_movie = new QMovie(moviePath, QByteArray(), m_processLabel);
@@ -117,6 +138,21 @@ bool
 GtSplashScreen::isFirstLoopFinished() const
 {
     return m_firstLoopFinished;
+}
+
+void
+GtSplashScreen::setDismissible(bool dismissible)
+{
+    m_processLabel->m_dismissHint =
+        dismissible ? tr("Click or press Esc to close") : QString{};
+    m_processLabel->update();
+
+    if (dismissible)
+    {
+        raise();
+        activateWindow();
+        setFocus();
+    }
 }
 
 void

@@ -45,6 +45,12 @@ public:
      */
     bool isFirstLoopFinished() const;
 
+    /**
+     * @brief Enables or disables the dismiss hint and focuses the splash
+     * screen so keyboard shortcuts (e.g. Escape) work immediately.
+     */
+    void setDismissible(bool dismissible);
+
 signals:
     /**
      * @brief Emitted once the animation has completed its first full loop.
