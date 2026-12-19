@@ -15,5 +15,6 @@
         <file>loading2.gif</file>
         <file>startup-background_dark.png</file>
         <file>splash_anim.gif</file>
+        <file>splash_anim_loop.gif</file>
     </qresource>
 </RCC>

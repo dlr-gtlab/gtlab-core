@@ -138,7 +138,8 @@ GtAboutDialog::coreAbout() const
 
     auto* layout = new QVBoxLayout;
 
-    auto anim = new GtSplashScreen;
+    auto anim = new GtSplashScreen(
+        false, QStringLiteral(":/pixmaps/splash_anim_loop.gif"));
     anim->setSizePolicy(QSizePolicy(QSizePolicy::Expanding,
                                     QSizePolicy::Expanding));
     layout->addWidget(anim);

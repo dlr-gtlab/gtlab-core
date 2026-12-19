@@ -10,6 +10,8 @@
 #include <QWidget>
 
 class QMovie;
+class QKeyEvent;
+class QMouseEvent;
 class SplashLabel;
 
 /**
@@ -23,69 +25,69 @@ class GtSplashScreen : public QWidget
 
 public:
     /**
-     * @brief Constrcutor
-     * @param showBorder Indicator to activate/deactivate the border around the
-     * splash screen image
+     * @brief Constructor
+     * @param showMessage Indicator to activate/deactivate the status message
+     * @param moviePath Resource or file path to the animated graphic
+     * @param loopMoviePath Optional looping animation played after the main
+     * animation finishes its first loop
      */
-    GtSplashScreen(bool showBorder = false, bool showMessage = false);
+    explicit GtSplashScreen(
+        bool showMessage = false,
+        const QString& moviePath = QStringLiteral(":/pixmaps/splash_anim.gif"),
+        const QString& loopMoviePath = {});
 
     /**
      * @brief Shows given message in the header of the splash screen.
-     * application events are performed afterwards.
      * @param msg
      */
     void showMessage(const QString& msg);
 
     /**
-     * @brief Should be called after given widget (main application window) is
-     * constructed. Handles some events and closes automatically the splash
-     * screen widget properly.
-     * @param wid Main application window
+     * @brief Returns whether the animation has completed at least one full
+     * playback loop.
      */
-    void finish(QWidget* wid);
+    bool isFirstLoopFinished() const;
 
     /**
-     * @brief Should be called to process events and update the animated
-     * graphic. Can also be used to perform a small delay in the execution of
-     * the application. During the delay, the splash screen animation will
-     * continue to be displayed.
-     * @param msecs Delay in milliseconds
+     * @brief Enables or disables the dismiss hint and focuses the splash
+     * screen so keyboard shortcuts (e.g. Escape) work immediately.
      */
-    void processEvents(int msecs = 100);
+    void setDismissible(bool dismissible);
+
+signals:
+    /**
+     * @brief Emitted once the animation has completed its first full loop.
+     */
+    void firstLoopFinished();
 
     /**
-     * @brief Processes a task and adds some delay
-     * @param f
-     * @param delayMsecs
+     * @brief Emitted when the user requests dismissing the splash screen
+     * (e.g. by clicking on it or pressing Escape).
      */
-    template <typename Func>
-    void process(Func&& f, int delayMsecs = 100)
-    {
-        processEvents();
-        f();
-        processEvents(delayMsecs);
-    }
+    void dismissRequested();
 
-    /**
-     * @brief Processes a task, prints a message and adds some delay
-     * @param message Message to be printed in splash screen
-     * @param f
-     * @param delayMsecs
-     */
-    template <typename Func>
-    void process(const QString& message, Func&& f, int delayMsecs = 100)
-    {
-        showMessage(message);
-        process(f, delayMsecs);
-    }
+protected:
+    void mousePressEvent(QMouseEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
     /// Animated graphics
-    QMovie* m_movie;
+    QMovie* m_movie{};
+
+    /// Optional looping animation shown after m_movie finishes its first loop
+    QMovie* m_loopMovie{};
 
     /// Label to display the animated image
-    SplashLabel* m_processLabel;
+    SplashLabel* m_processLabel{};
 
+    /// Whether the animation has completed at least one full loop
+    bool m_firstLoopFinished{false};
+
+    /// Whether the splash screen is waiting to close after the first loop
+    bool m_dismissible{false};
+
+    /// Last observed frame index to detect loop wrap-around
+    int m_lastFrame{-1};
 };
 
 #endif // GTSPLASHSCREEN_H
