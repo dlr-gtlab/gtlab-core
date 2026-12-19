@@ -65,6 +65,7 @@ GtExplorerDock::GtExplorerDock() :
     frameLayout->setContentsMargins(0, 0, 0, 0);
 
     m_view = new GtExplorerView(this);
+    m_view->setViewOptions(gt::gui::ConsumeSearchEvent);
 
     /// this line is used for optimization of the widget
     /// it should only be set to true, if it is guaranteed, that all
@@ -689,6 +690,7 @@ GtExplorerDock::deleteElements(const QList<QModelIndex>& indexList)
         }
     }
 
+
     gtDataModel->reduceToParents(objects);
 
     QList<GtObject*> deletables;
@@ -702,7 +704,6 @@ GtExplorerDock::deleteElements(const QList<QModelIndex>& indexList)
 
     if (deletables.isEmpty())
     {
-        gtInfo().verbose() << tr("No deletable objects selected!");
         return;
     }
 

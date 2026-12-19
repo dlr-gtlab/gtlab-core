@@ -87,6 +87,7 @@ GtObjectSelectionDialog::GtObjectSelectionDialog(GtObject* root,
     lay->setSpacing(0);
 
     m_treeView = new GtTreeView(this);
+    m_treeView->setViewOptions(gt::gui::ConsumeSearchEvent);
     m_treeView->setFrameStyle(QTreeView::NoFrame);
     m_treeView->setUniformRowHeights(true);
     lay->addWidget(m_treeView);

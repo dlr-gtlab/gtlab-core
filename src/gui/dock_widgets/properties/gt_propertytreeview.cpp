@@ -64,6 +64,8 @@ GtPropertyTreeView::GtPropertyTreeView(GtObject* scope,
                                        QWidget* parent) :
     GtTreeView(parent)
 {
+    setViewOptions(gt::gui::ConsumeDeleteEvent);
+
     setAlternatingRowColors(true);
     setEditTriggers(QAbstractItemView::AllEditTriggers);
     setRootIsDecorated(false);

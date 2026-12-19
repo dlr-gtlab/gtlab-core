@@ -46,6 +46,7 @@ GtPostDock::GtPostDock() : m_project(nullptr)
     widget->setLayout(layout);
 
     m_listView = new GtListView;
+    m_listView->setViewOptions(gt::gui::ConsumeSearchEvent);
     m_listView->setContextMenuPolicy(Qt::CustomContextMenu);
     m_listView->setEditTriggers(GtListView::SelectedClicked);
     m_listView->setItemDelegate(new GtPostDelegate(this));

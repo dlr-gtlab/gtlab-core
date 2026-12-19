@@ -14,26 +14,44 @@
 #include "gt_application.h"
 
 GtListView::GtListView(QWidget* parent) : QListView(parent)
-{
+{ }
 
+void
+GtListView::setViewOptions(gt::gui::ViewKeyHandlingFlags flags)
+{
+    setProperty("viewOptions", static_cast<int>(flags));
+}
+
+gt::gui::ViewKeyHandlingFlags
+GtListView::viewOptions() const
+{
+    return gt::gui::ViewKeyHandlingFlags::fromInt(
+        property("viewOptions").toInt());
 }
 
 void
 GtListView::keyPressEvent(QKeyEvent* event)
 {
-    if (gtApp->compareKeyEvent(event, "search"))
+    const auto flags = viewOptions();
+
+    if (!flags.testFlag(gt::gui::IgnoreSearchEvent) &&
+        gtApp->compareKeyEvent(event, "search"))
     {
         emit searchRequest();
+        if (flags.testFlag(gt::gui::ConsumeSearchEvent)) return event->accept();
     }
-    else if (gtApp->compareKeyEvent(event, "copy"))
+    else if (!flags.testFlag(gt::gui::IgnoreCopyEvent) &&
+             gtApp->compareKeyEvent(event, "copy"))
     {
         emit copyRequest();
+        if (flags.testFlag(gt::gui::ConsumeCopyEvent)) return event->accept();
     }
-    else if (gtApp->compareKeyEvent(event, "delete"))
+    else if (!flags.testFlag(gt::gui::IgnoreDeleteEvent) &&
+             gtApp->compareKeyEvent(event, "delete"))
     {
         emit deleteRequest();
+        if (flags.testFlag(gt::gui::ConsumeDeleteEvent)) return event->accept();
     }
 
     return QListView::keyPressEvent(event);
 }
-

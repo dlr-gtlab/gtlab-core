@@ -18,6 +18,8 @@
 
 #include <functional>
 
+#include <QFlags>
+
 class QAction;
 class QMenu;
 class QKeyEvent;
@@ -46,6 +48,30 @@ enum class ApplicationTheme
 };
 using applicationTheme GT_DEPRECATED_ATTR(
     2, 2, "use `ApplicationTheme` instead") = ApplicationTheme;
+
+/// Key event handling for `GtTreeView`, `GtListView`, and `GtTableView`.
+/// Per event: Ignore > Consume > Default (pass-through).
+enum ViewKeyHandlingFlag : int
+{
+    /// Default handling for all events (pass-through)
+    DefaultKeyHandling = 0,
+    /// Do not check the "search" shortcut and do not emit searchRequest()
+    IgnoreSearchEvent  = 1 << 0,
+    /// Emit searchRequest() and skip the base class implementation
+    ConsumeSearchEvent = 1 << 1,
+    /// Do not check the "copy" shortcut and do not emit copyRequest()
+    IgnoreCopyEvent    = 1 << 2,
+    /// Emit copyRequest() and skip the base class implementation
+    /// (prevents Qt's default copy from overwriting the clipboard)
+    ConsumeCopyEvent   = 1 << 3,
+    /// Do not check the "delete" shortcut and do not emit deleteRequest()
+    IgnoreDeleteEvent  = 1 << 4,
+    /// Emit deleteRequest() and skip the base class implementation
+    ConsumeDeleteEvent = 1 << 5
+};
+
+using ViewKeyHandlingFlags = QFlags<ViewKeyHandlingFlag>;
+Q_DECLARE_OPERATORS_FOR_FLAGS(ViewKeyHandlingFlags)
 
 /**
  * @brief return the current theme of the application

@@ -563,7 +563,7 @@ gt::gui::handleObjectKeyEvent(QKeyEvent& event,
         if (renameObject(event, obj, idx, view)) return;
     }
 
-    /// sanme as double click
+    /// same as double click
     if (gtApp->compareKeyEvent(&event, QKeySequence(Qt::Key_Return)))
     {
         return handleObjectDoubleClick(obj);
