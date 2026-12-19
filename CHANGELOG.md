@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The splash screen now runs fluently during startup of GTlab and does not longer stutter when loading objects and assets - #1716
 
 ### Added
+- The startup splash screen can be disabled with `--no-splash` or `GTLAB_NO_SPLASH=1`. - #1716
  - Added dynamic Object Link properties with automatic owner binding and persistence
    of the target UUID, allowed target classes and subclass policy. - #1699
  - Support to allow more customization of a collection - #1549

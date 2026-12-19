@@ -130,6 +130,9 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
     parser.addVersionOption();
     parser.addOption(QCommandLineOption(
         QStringLiteral("dev"), QObject::tr("Activate developer mode")));
+    parser.addOption(
+        QCommandLineOption(QStringLiteral("no-splash"),
+                           QObject::tr("Disable the startup splash screen")));
     parser.addOption(QCommandLineOption(QStringLiteral("trace"),
                                         QObject::tr("Enable trace logging")));
     parser.addOption(QCommandLineOption(QStringLiteral("debug"),
@@ -200,8 +203,18 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
     }
 
     // init app
+    const bool showSplash =
+        !parser.isSet(QStringLiteral("no-splash")) &&
+        qEnvironmentVariableIntValue("GTLAB_NO_SPLASH") == 0;
     GtSplashProcess splash;
-    splash.start();
+    if (showSplash)
+    {
+        splash.start();
+    }
+    else
+    {
+        qInfo("Startup splash screen disabled.");
+    }
 
     GtApplication app(qApp);
 
@@ -335,7 +348,14 @@ runApplication(int argc, char* argv[], RestartRequest& restartRequest)
     QObject::connect(&w, SIGNAL(guiInitialized()), &app,
                      SLOT(onGuiInitializationFinished()));
 
-    splash.waitFor(&w);
+    if (showSplash)
+    {
+        splash.waitFor(&w);
+    }
+    else
+    {
+        w.show();
+    }
 
     const int exitCode = a.exec();
     prepareRestart();

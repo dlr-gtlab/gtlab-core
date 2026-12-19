@@ -66,6 +66,8 @@ export LIBRARY_PATH=$LIBRARY_PATH
 export LD_LIBRARY_PATH=$LIBRARY_PATH
 export QT_SCALE_FACTOR_ROUNDING_POLICY=Round
 export QT_SCALE_FACTOR=1.0
+# Shared Squish steps may start the AUT with explicit command-line arguments.
+export GTLAB_NO_SPLASH=1
 
 
 # ---- execution ----
